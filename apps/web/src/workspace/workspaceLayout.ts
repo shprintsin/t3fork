@@ -153,6 +153,15 @@ function setPaneTarget(
   return root === null ? tab : { ...tab, root };
 }
 
+/** Trades the places of two panes; the moved pane keeps focus. Panes keep their ids, so nothing remounts. */
+export function swapPanes(tab: WorkspaceTab, paneId: string, otherId: string): WorkspaceTab {
+  const pane = findPane(tab.root, paneId);
+  const other = findPane(tab.root, otherId);
+  if (pane === null || other === null || pane === other) return tab;
+  const root = mapNode(tab.root, (node) => (node === pane ? other : node === other ? pane : node));
+  return root === null ? tab : { ...tab, root, focusedPaneId: paneId };
+}
+
 export function resizeSplit(tab: WorkspaceTab, splitId: string, ratio: number): WorkspaceTab {
   const clamped = Math.min(1 - MIN_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, ratio));
   const root = mapNode(tab.root, (node) =>

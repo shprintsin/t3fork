@@ -19,6 +19,7 @@ import {
   moveTab,
   resizeSplit,
   splitPane,
+  swapPanes,
   updateActiveTab,
   type PaneDirection,
   type SplitDirection,
@@ -35,6 +36,7 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   focusPane: (paneId: string) => void;
   focusAdjacentPane: (direction: PaneDirection) => void;
   resizeSplit: (splitId: string, ratio: number) => void;
+  swapPanes: (paneId: string, otherId: string) => void;
   newTab: () => void;
   closeTab: (tabId: string) => void;
   activateTab: (tabId: string) => void;
@@ -118,6 +120,10 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       resizeSplit: (splitId, ratio) =>
         set((state) =>
           updateActiveTab(state, (tab) => resizeSplit(tab, splitId, ratio), randomUUID),
+        ),
+      swapPanes: (paneId, otherId) =>
+        set((state) =>
+          updateActiveTab(state, (tab) => swapPanes(tab, paneId, otherId), randomUUID),
         ),
       newTab: () => set((state) => addTab(state, createTab(randomUUID))),
       closeTab: (tabId) => set((state) => closeTab(state, tabId, randomUUID)),

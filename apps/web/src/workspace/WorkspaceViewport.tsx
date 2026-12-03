@@ -13,10 +13,13 @@ export function WorkspaceViewport({
   className,
   children,
   splitPane = false,
+  style,
   ...props
 }: ComponentProps<"div"> & { splitPane?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
+  // A moved pane keeps its size, so the resize observer alone would miss it.
+  const placement = `${style?.left} ${style?.top}`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors this box's position and width into CSS variables and the narrow-pane flag
   useEffect(() => {
     const element = ref.current;
@@ -37,14 +40,17 @@ export function WorkspaceViewport({
       stop();
       window.removeEventListener("resize", update);
     };
-  }, [splitPane]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- placement re-measures a pane that moved without resizing
+  }, [splitPane, placement]);
   return (
     <div
       ref={ref}
+      data-split-pane={splitPane || undefined}
       className={cn(
         "relative flex min-h-0 min-w-0 [--workspace-native-controls-inset:0px] *:data-[slot=sidebar-inset]:h-full!",
         className,
       )}
+      style={style}
       {...props}
     >
       <NarrowPaneContext value={narrow}>{children}</NarrowPaneContext>

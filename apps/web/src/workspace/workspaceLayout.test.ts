@@ -17,6 +17,7 @@ import {
   MAX_PANES_PER_TAB,
   resizeSplit,
   splitPane,
+  swapPanes,
   type WorkspaceLayout,
   type WorkspaceTab,
 } from "./workspaceLayout";
@@ -75,6 +76,17 @@ describe("panes", () => {
     const tab = splitPane(createTab(newId), "id-1", "row", newId);
     const root = resizeSplit(tab, "id-4", 0.99).root;
     expect(root.kind === "split" && root.ratio).toBe(0.85);
+  });
+});
+
+describe("dragging panes", () => {
+  it("swaps two panes' places and focuses the moved one", () => {
+    const { tab, a, d } = grid();
+    const swapped = swapPanes(tab, a, d);
+    expect(paneIds(swapped)).toEqual(paneIds(tab).map((id) => (id === a ? d : id === d ? a : id)));
+    expect(swapped.focusedPaneId).toBe(a);
+    expect(adjacentPane(swapped, a, "left")).not.toBeNull();
+    expect(swapPanes(tab, a, a)).toBe(tab);
   });
 });
 
