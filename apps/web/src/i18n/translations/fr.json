@@ -22398,5 +22398,9 @@
   "0e4c8f881f40079a": "Pane: Focus Down",
   "b7ac2e87e98813b2": "Tab: New",
   "037b1d10e1b74151": "Tab: Next",
-  "ea8a0639c6436af8": "Tab: Previous"
+  "ea8a0639c6436af8": "Tab: Previous",
+  "d81832e4f97964bc": "Compact thread rows",
+  "3901b3cb5eefa23d": "Show each thread on one line, with its status as an icon. Off shows cards with the project, status and details.",
+  "fa661616e1bb1c92": "Reset compact thread rows to default",
+  "7fefe63d34dc4946": "one line dense slim sidebar cards status icons"
 }

@@ -658,6 +658,8 @@ type SidebarThreadRowProps = {
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
   variant: "card" | "slim" | "folder" | "folder-multiline";
+  /** One-line rows: the status shows as its icon in the time's place, and the row is denser. */
+  iconStatus?: boolean | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
   variantAction: SidebarSweepAction;
@@ -1728,6 +1730,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
           metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
+          props.iconStatus && !multiline && "[contain-intrinsic-size:auto_--spacing(7)]",
           sortable?.isDragging && "relative z-20",
         )}
       >
@@ -1749,7 +1752,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 rowSurfaceClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                  : props.iconStatus
+                    ? "flex h-7 items-center gap-2 rounded-none px-2"
+                    : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 inFolder && "ps-9",
               )}
@@ -1845,6 +1850,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         </>
                       }
                     />
+                  ) : props.iconStatus && topStatus ? (
+                    <SharedTooltipTrigger
+                      side="right"
+                      render={
+                        <span
+                          role="img"
+                          aria-label={topStatus.label}
+                          className={cn("inline-flex items-center", topStatus.className)}
+                        />
+                      }
+                      label={topStatus.label}
+                    >
+                      <TopStatusIcon icon={topStatus.icon} className="size-3.5" />
+                    </SharedTooltipTrigger>
                   ) : inFolder && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     <span
