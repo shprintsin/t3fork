@@ -234,6 +234,7 @@ export function WorkspacePanes({
               key={pane.id}
               splitPane
               data-workspace-pane={pane.id}
+              data-focused={(showFocus && focused) || undefined}
               className={cn(
                 "group/pane absolute",
                 // Keeps this pane's fixed titlebar controls under the focused pane's sheets.

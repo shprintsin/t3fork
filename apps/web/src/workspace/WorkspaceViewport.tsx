@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { NarrowPaneContext, RIGHT_PANEL_INLINE_LAYOUT_MAX_WIDTH } from "../rightPanelLayout";
+import { SplitPaneContext } from "./paneContext";
 
 /**
  * A box the chat fills as if it were the window. Titlebar controls are `fixed` to
@@ -53,7 +54,9 @@ export function WorkspaceViewport({
       style={style}
       {...props}
     >
-      <NarrowPaneContext value={narrow}>{children}</NarrowPaneContext>
+      <SplitPaneContext value={splitPane}>
+        <NarrowPaneContext value={narrow}>{children}</NarrowPaneContext>
+      </SplitPaneContext>
     </div>
   );
 }

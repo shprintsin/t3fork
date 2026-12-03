@@ -116,6 +116,16 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
       when: "composerFocus && draftThreadRoute",
     },
   },
+  {
+    id: "pane.splitRight:mod+alt+shift+arrowright",
+    alongside: { key: "mod+alt+d", command: "pane.splitRight", when: "!terminalFocus" },
+    rule: { key: "mod+alt+shift+arrowright", command: "pane.splitRight", when: "!terminalFocus" },
+  },
+  {
+    id: "pane.splitDown:mod+alt+shift+arrowdown",
+    alongside: { key: "mod+alt+shift+d", command: "pane.splitDown", when: "!terminalFocus" },
+    rule: { key: "mod+alt+shift+arrowdown", command: "pane.splitDown", when: "!terminalFocus" },
+  },
 ];
 
 function keybindingShortcutContext(rule: KeybindingRule): string | null {

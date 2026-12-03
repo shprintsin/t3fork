@@ -2431,8 +2431,34 @@ code {
 /* Split panes trade the single-thread reading layout for density: full-width lanes,
    a shorter header, smaller text and a one-line composer. */
 [data-split-pane] {
-  --workspace-topbar-height: 40px;
+  --workspace-topbar-height: 30px;
   --chat-content-max-width: 100%;
+}
+
+/* A pane's header is just its title; the panel toggles show while the header is hovered and keep
+   their shortcuts. */
+[data-split-pane] [data-chat-header] nav li:not([aria-current]) {
+  display: none;
+}
+
+[data-split-pane] [data-chat-header] [aria-current] :is(h2, button) {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+[data-split-pane][data-focused] [data-chat-header] [aria-current] :is(h2, button) {
+  color: var(--foreground);
+}
+
+[data-split-pane] [data-workspace-titlebar-controls] {
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+[data-split-pane]:has([data-chat-header]:hover, [data-workspace-titlebar-controls]:hover)
+  [data-workspace-titlebar-controls],
+[data-split-pane] [data-workspace-titlebar-controls]:focus-within {
+  opacity: 1;
 }
 
 [data-split-pane] .chat-composer-lane {
@@ -2456,6 +2482,39 @@ code {
 }
 
 [data-split-pane] .composer-tiptap {
+  min-height: calc(1lh + 0.5rem);
+}
+
+/* Compact composer: the prompt and the send button share one row; the menu button brings back
+   the full footer. Other surface rows (attachments, dictation) keep their own line. */
+[data-compact-composer="collapsed"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+[data-compact-composer="collapsed"] > * {
+  flex-basis: 100%;
+}
+
+[data-compact-composer="collapsed"] > [data-chat-composer-body] {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-block: 0.375rem;
+  padding-inline: 0.75rem 0.25rem;
+}
+
+[data-compact-composer="collapsed"] > [data-chat-composer-footer] {
+  flex: none;
+  padding: 0.125rem 0.25rem 0.125rem 0;
+}
+
+[data-compact-composer="collapsed"]
+  :is([data-chat-composer-footer-controls], [data-composer-attach], [data-composer-speech-start]) {
+  display: none;
+}
+
+[data-compact-composer="collapsed"] .composer-tiptap {
   min-height: calc(1lh + 0.5rem);
 }
 

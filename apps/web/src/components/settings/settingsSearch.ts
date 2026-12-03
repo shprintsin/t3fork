@@ -384,6 +384,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("wide full width column layout messages composer monitor")],
   },
   {
+    id: "compact-composer",
+    title: msg("Compact composer"),
+    to: "/settings/appearance",
+    searchTerms: [msg("one row single line minimal input prompt toolbar split panes dense")],
+  },
+  {
     id: "html-preview-width",
     title: msg("HTML preview width"),
     to: "/settings/appearance",

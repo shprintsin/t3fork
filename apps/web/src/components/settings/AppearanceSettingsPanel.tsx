@@ -5,6 +5,7 @@ import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
   DEFAULT_UNIFIED_SETTINGS,
   type ChatWidth,
+  type CompactComposer,
   type HtmlPreviewWidth,
   type EffortDisplay,
   type EnvironmentIdentificationMode,
@@ -80,6 +81,12 @@ const CHAT_WIDTH_LABELS: Record<ChatWidth, string | Msg> = {
   comfortable: msg("Comfortable"),
   wide: msg("Wide"),
   full: msg({ context: "chat width" })`Full`,
+};
+
+const COMPACT_COMPOSER_LABELS: Record<CompactComposer, string | Msg> = {
+  off: msg({ context: "compact composer" })`Off`,
+  split: msg("In split panes"),
+  always: msg({ context: "compact composer" })`Always`,
 };
 
 const HTML_PREVIEW_WIDTH_LABELS: Record<HtmlPreviewWidth, string | Msg> = {
@@ -297,6 +304,44 @@ export function AppearanceSettingsPanel() {
                   <SelectItem value="comfortable">{gt`Comfortable (default)`}</SelectItem>
                   <SelectItem value="wide">{m(CHAT_WIDTH_LABELS.wide)}</SelectItem>
                   <SelectItem value="full">{m(CHAT_WIDTH_LABELS.full)}</SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("compact-composer")}
+          description={gt`Show the composer as one row: the prompt and the send button. The other controls open from its menu button and keep their shortcuts.`}
+          resetAction={
+            settings.compactComposer !== DEFAULT_UNIFIED_SETTINGS.compactComposer ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset compact composer to default`}
+                onClick={() =>
+                  updateSettings({ compactComposer: DEFAULT_UNIFIED_SETTINGS.compactComposer })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="w-full sm:w-40">
+              <Select
+                value={settings.compactComposer}
+                onValueChange={(value) => {
+                  if (value === "off" || value === "split" || value === "always")
+                    updateSettings({ compactComposer: value });
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-full min-w-0"
+                  aria-label={gt`Compact composer`}
+                >
+                  <SelectValue>{m(COMPACT_COMPOSER_LABELS[settings.compactComposer])}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem value="split">{gt`In split panes (default)`}</SelectItem>
+                  <SelectItem value="always">{m(COMPACT_COMPOSER_LABELS.always)}</SelectItem>
+                  <SelectItem value="off">{m(COMPACT_COMPOSER_LABELS.off)}</SelectItem>
                 </SelectPopup>
               </Select>
             </div>
