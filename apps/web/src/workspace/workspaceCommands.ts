@@ -19,6 +19,7 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
     };
   const split = (direction: SplitDirection) => run(() => store().splitFocusedPane(direction));
   const focus = (direction: PaneDirection) => run(() => store().focusAdjacentPane(direction));
+  const resize = (direction: PaneDirection) => run(() => store().resizeFocusedPane(direction));
   return registerCommands(
     {
       "pane.splitRight": split("row"),
@@ -29,6 +30,10 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
         if (tab) closePane(tab.focusedPaneId);
       }),
       "pane.zoom": run(() => store().toggleZoom()),
+      "pane.resizeLeft": resize("left"),
+      "pane.resizeRight": resize("right"),
+      "pane.resizeUp": resize("up"),
+      "pane.resizeDown": resize("down"),
       "pane.focusLeft": focus("left"),
       "pane.focusRight": focus("right"),
       "pane.focusUp": focus("up"),

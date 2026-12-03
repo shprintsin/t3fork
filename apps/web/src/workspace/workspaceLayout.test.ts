@@ -18,10 +18,13 @@ import {
   focusPane,
   listPanes,
   MAX_PANES_PER_TAB,
+  paneRects,
+  resizeFocusedPane,
   resizeSplit,
   splitPane,
   swapPanes,
   toggleZoom,
+  unshareSplit,
   zoomedPane,
   type WorkspaceLayout,
   type WorkspaceTab,
@@ -126,6 +129,45 @@ describe("snapping", () => {
     const dropped = dropThread(tab, thread("x"), b, "right", newId);
     expect(paneIds(dropped)).toEqual(paneIds(tab));
     expect(listPanes(dropped.root).find((pane) => pane.id === b)?.target).toEqual(thread("x"));
+  });
+});
+
+describe("independent dividers", () => {
+  /** Rows of columns: A | B over C | D, sharing one horizontal divider. */
+  function rows() {
+    const newId = ids();
+    let tab = createTab(newId, thread("a"));
+    const [a] = paneIds(tab);
+    tab = splitPane(tab, a!, "column", newId);
+    const c = tab.focusedPaneId;
+    tab = splitPane(tab, a!, "row", newId);
+    const b = tab.focusedPaneId;
+    tab = splitPane(tab, c, "row", newId);
+    const d = tab.focusedPaneId;
+    return { tab, a: a!, b, c, d, newId };
+  }
+  const rect = (tab: WorkspaceTab, paneId: string) =>
+    paneRects(tab.root).find((candidate) => candidate.paneId === paneId)!;
+
+  it("splits a shared divider so one side moves alone", () => {
+    const { tab, a, b, c, d, newId } = rows();
+    const unshared = unshareSplit(tab, tab.root.id, a, newId);
+    const moved = resizeSplit(unshared.tab, unshared.splitId, 0.7);
+    expect(rect(moved, a).height).toBeCloseTo(0.7);
+    expect(rect(moved, c).height).toBeCloseTo(0.3);
+    expect(rect(moved, b).height).toBeCloseTo(0.5);
+    expect(rect(moved, d).height).toBeCloseTo(0.5);
+    expect(paneIds(moved).toSorted()).toEqual(paneIds(tab).toSorted());
+  });
+
+  it("moves the focused pane's nearest divider toward the arrow", () => {
+    const { tab, a, b, c, newId } = rows();
+    const down = resizeFocusedPane({ ...tab, focusedPaneId: a }, "down", newId);
+    expect(rect(down, a).height).toBeCloseTo(0.55);
+    expect(rect(down, b).height).toBeCloseTo(0.5);
+    const left = resizeFocusedPane({ ...tab, focusedPaneId: c }, "left", newId);
+    expect(rect(left, c).width).toBeCloseTo(0.45);
+    expect(resizeFocusedPane(createTab(newId), "left", newId).root.kind).toBe("pane");
   });
 });
 

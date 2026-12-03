@@ -362,6 +362,12 @@ export type ChatWidth = typeof ChatWidth.Type;
 
 /** Where the composer collapses to one row: the prompt and the send button, the rest behind a toggle. */
 export const CompactComposer = Schema.Literals(["off", "split", "always"]);
+
+export const MIN_SPLIT_PANE_FONT_SIZE = 11;
+export const MAX_SPLIT_PANE_FONT_SIZE = 18;
+export const SplitPaneFontSize = Schema.Int.check(
+  Schema.isBetween({ minimum: MIN_SPLIT_PANE_FONT_SIZE, maximum: MAX_SPLIT_PANE_FONT_SIZE }),
+);
 export type CompactComposer = typeof CompactComposer.Type;
 
 /** How wide inline HTML previews grow: "chat" keeps them in the chat column. */
@@ -437,6 +443,7 @@ export const ClientSettingsSchema = Schema.Struct({
   compactComposer: CompactComposer.pipe(
     Schema.withDecodingDefault(Effect.succeed("split" as const)),
   ),
+  splitPaneFontSize: SplitPaneFontSize.pipe(Schema.withDecodingDefault(Effect.succeed(14))),
   htmlPreviewWidth: HtmlPreviewWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),
   ),
@@ -2178,6 +2185,7 @@ export const ClientSettingsPatch = Schema.Struct({
   diffColorScheme: Schema.optionalKey(DiffColorScheme),
   chatWidth: Schema.optionalKey(ChatWidth),
   compactComposer: Schema.optionalKey(CompactComposer),
+  splitPaneFontSize: Schema.optionalKey(SplitPaneFontSize),
   htmlPreviewWidth: Schema.optionalKey(HtmlPreviewWidth),
   effortDisplay: Schema.optionalKey(EffortDisplay),
   loadBalancingEnabled: Schema.optionalKey(Schema.Boolean),

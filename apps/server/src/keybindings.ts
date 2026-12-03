@@ -127,6 +127,24 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
     rule: { key: "mod+alt+shift+arrowdown", command: "pane.splitDown", when: "!terminalFocus" },
   },
   {
+    id: "pane.splitRight:alt+shift+=",
+    alongside: {
+      key: "mod+alt+shift+arrowright",
+      command: "pane.splitRight",
+      when: "!terminalFocus",
+    },
+    rule: { key: "alt+shift+=", command: "pane.splitRight", when: "!terminalFocus" },
+  },
+  {
+    id: "pane.splitDown:alt+shift+-",
+    alongside: {
+      key: "mod+alt+shift+arrowdown",
+      command: "pane.splitDown",
+      when: "!terminalFocus",
+    },
+    rule: { key: "alt+shift+-", command: "pane.splitDown", when: "!terminalFocus" },
+  },
+  {
     id: "pane.close:mod+shift+w",
     alongside: { key: "mod+alt+w", command: "pane.close", when: "!terminalFocus" },
     rule: { key: "mod+shift+w", command: "pane.close", when: "!terminalFocus" },

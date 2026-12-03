@@ -390,6 +390,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("one row single line minimal input prompt toolbar split panes dense")],
   },
   {
+    id: "split-pane-font-size",
+    title: msg("Split pane text size"),
+    to: "/settings/appearance",
+    searchTerms: [msg("font size bigger smaller readable messages split panes dense")],
+  },
+  {
     id: "html-preview-width",
     title: msg("HTML preview width"),
     to: "/settings/appearance",

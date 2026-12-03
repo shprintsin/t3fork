@@ -262,6 +262,95 @@ export function resizeSplit(tab: WorkspaceTab, splitId: string, ratio: number): 
   return root === null ? tab : { ...tab, root };
 }
 
+function findSplit(node: WorkspaceNode, splitId: string): WorkspaceSplit | null {
+  if (node.kind === "pane") return null;
+  if (node.id === splitId) return node;
+  return findSplit(node.first, splitId) ?? findSplit(node.second, splitId);
+}
+
+function containsPane(node: WorkspaceNode, paneId: string): boolean {
+  return findPane(node, paneId) !== null;
+}
+
+/**
+ * A divider two perpendicular splits share, as in a 2x2 grid, becomes two that move alone: the
+ * grid turns from rows of columns into columns of rows (or back). Returns the split that now holds
+ * `paneId` across the old divider, or the split itself when its divider is not shared.
+ */
+export function unshareSplit(
+  tab: WorkspaceTab,
+  splitId: string,
+  paneId: string,
+  newId: () => string,
+): { readonly tab: WorkspaceTab; readonly splitId: string } {
+  const split = findSplit(tab.root, splitId);
+  const { first, second } = split ?? {};
+  if (
+    !split ||
+    first?.kind !== "split" ||
+    second?.kind !== "split" ||
+    first.direction === split.direction ||
+    second.direction === split.direction
+  ) {
+    return { tab, splitId };
+  }
+  const near: WorkspaceSplit = {
+    kind: "split",
+    id: newId(),
+    direction: split.direction,
+    ratio: split.ratio,
+    first: first.first,
+    second: second.first,
+  };
+  const far: WorkspaceSplit = {
+    kind: "split",
+    id: newId(),
+    direction: split.direction,
+    ratio: split.ratio,
+    first: first.second,
+    second: second.second,
+  };
+  const transposed: WorkspaceSplit = {
+    kind: "split",
+    id: split.id,
+    direction: first.direction,
+    ratio: first.ratio,
+    first: near,
+    second: far,
+  };
+  const root = mapNode(tab.root, (node) => (node === split ? transposed : node));
+  if (root === null) return { tab, splitId };
+  return {
+    tab: { ...tab, root },
+    splitId: containsPane(near, paneId) ? near.id : far.id,
+  };
+}
+
+const KEYBOARD_RESIZE_STEP = 0.05;
+
+/** Moves the divider nearest the focused pane on that side's axis, toward the arrow. */
+export function resizeFocusedPane(
+  tab: WorkspaceTab,
+  direction: PaneDirection,
+  newId: () => string,
+): WorkspaceTab {
+  const axis: SplitDirection = direction === "left" || direction === "right" ? "row" : "column";
+  const paneId = tab.focusedPaneId;
+  const deepest = (node: WorkspaceNode): WorkspaceSplit | null => {
+    if (node.kind === "pane" || !containsPane(node, paneId)) return null;
+    const inner = deepest(node.first) ?? deepest(node.second);
+    return inner ?? (node.direction === axis ? node : null);
+  };
+  const found = deepest(tab.root);
+  if (found === null) return tab;
+  const unshared = unshareSplit(tab, found.id, paneId, newId);
+  const split = findSplit(unshared.tab.root, unshared.splitId);
+  if (split === null) return tab;
+  const step =
+    direction === "right" || direction === "down" ? KEYBOARD_RESIZE_STEP : -KEYBOARD_RESIZE_STEP;
+  return resizeSplit(unshared.tab, split.id, split.ratio + step);
+}
+
 export function paneRects(
   node: WorkspaceNode,
   rect: Omit<PaneRect, "paneId"> = { x: 0, y: 0, width: 1, height: 1 },

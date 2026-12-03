@@ -2442,7 +2442,7 @@ code {
 }
 
 [data-split-pane] [data-chat-header] [aria-current] :is(h2, button) {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--muted-foreground);
 }
 
@@ -2476,7 +2476,7 @@ code {
 }
 
 [data-split-pane] [data-chat-canvas] .messages-timeline-scroll {
-  --text-sm: 0.8125rem;
+  --text-sm: var(--split-pane-font-size, 14px);
   --leading-relaxed: 1.5;
   padding-inline: calc(1rem + var(--chat-lane-inset-start, 0px) - var(--chat-timeline-gutter, 0px))
     calc(1rem + var(--chat-lane-inset-end, 0px) - var(--chat-timeline-gutter, 0px));

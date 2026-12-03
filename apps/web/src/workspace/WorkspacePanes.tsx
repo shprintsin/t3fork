@@ -50,30 +50,39 @@ function SplitHandleView({
   container: React.RefObject<HTMLDivElement | null>;
 }) {
   const resizeSplit = useWorkspaceLayoutStore((state) => state.resizeSplit);
+  const unshareSplit = useWorkspaceLayoutStore((state) => state.unshareSplit);
   const [dragging, setDragging] = useState(false);
   const row = handle.direction === "row";
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const box = container.current?.getBoundingClientRect();
     if (!box || event.button !== 0) return;
     event.preventDefault();
-    const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
+    // The pane just before the divider at the pointer says which side of a shared divider to move.
+    const before = document
+      .elementsFromPoint(event.clientX - (row ? 6 : 0), event.clientY - (row ? 0 : 6))
+      .find((element) => element instanceof HTMLElement && element.dataset.workspacePane)
+      ?.getAttribute("data-workspace-pane");
+    const splitId = before ? unshareSplit(handle.splitId, before) : handle.splitId;
+    const store = useWorkspaceLayoutStore.getState();
+    const dragged =
+      splitHandles(activeTab(store).root).find((candidate) => candidate.splitId === splitId) ??
+      handle;
     setDragging(true);
     const onMove = (move: PointerEvent) => {
       const ratio = row
-        ? (move.clientX - box.left - handle.x * box.width) / (handle.width * box.width)
-        : (move.clientY - box.top - handle.y * box.height) / (handle.height * box.height);
-      resizeSplit(handle.splitId, ratio);
+        ? (move.clientX - box.left - dragged.x * box.width) / (dragged.width * box.width)
+        : (move.clientY - box.top - dragged.y * box.height) / (dragged.height * box.height);
+      resizeSplit(dragged.splitId, ratio);
     };
     const onUp = () => {
       setDragging(false);
-      target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", onUp);
-      target.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
-    target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", onUp);
-    target.addEventListener("pointercancel", onUp);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
   const style: CSSProperties = row
     ? {

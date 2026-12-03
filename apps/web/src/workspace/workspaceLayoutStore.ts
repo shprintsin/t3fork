@@ -20,10 +20,12 @@ import {
   dropThread,
   focusPane,
   moveTab,
+  resizeFocusedPane,
   resizeSplit,
   splitPane,
   swapPanes,
   toggleZoom,
+  unshareSplit,
   updateActiveTab,
   type PaneDirection,
   type PaneDropZone,
@@ -41,6 +43,9 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   focusPane: (paneId: string) => void;
   focusAdjacentPane: (direction: PaneDirection) => void;
   resizeSplit: (splitId: string, ratio: number) => void;
+  /** Lets one side of a shared divider move alone; returns the split to drag. */
+  unshareSplit: (splitId: string, paneId: string) => string;
+  resizeFocusedPane: (direction: PaneDirection) => void;
   swapPanes: (paneId: string, otherId: string) => void;
   dropPane: (paneId: string, targetId: string, zone: PaneDropZone) => void;
   dropThread: (target: ThreadRouteTarget, targetId: string, zone: PaneDropZone) => void;
@@ -125,6 +130,29 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       resizeSplit: (splitId, ratio) =>
         set((state) =>
           updateActiveTab(state, (tab) => resizeSplit(tab, splitId, ratio), randomUUID),
+        ),
+      unshareSplit: (splitId, paneId) => {
+        let dragged = splitId;
+        set((state) =>
+          updateActiveTab(
+            state,
+            (tab) => {
+              const result = unshareSplit(tab, splitId, paneId, randomUUID);
+              dragged = result.splitId;
+              return result.tab;
+            },
+            randomUUID,
+          ),
+        );
+        return dragged;
+      },
+      resizeFocusedPane: (direction) =>
+        set((state) =>
+          updateActiveTab(
+            state,
+            (tab) => resizeFocusedPane(tab, direction, randomUUID),
+            randomUUID,
+          ),
         ),
       swapPanes: (paneId, otherId) =>
         set((state) =>

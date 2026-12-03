@@ -12,9 +12,11 @@ import {
   MAX_APPEARANCE_CONTRAST,
   MAX_GLASS_OPACITY,
   MAX_PANEL_ANIMATION_DURATION_MS,
+  MAX_SPLIT_PANE_FONT_SIZE,
   MIN_APPEARANCE_CONTRAST,
   MIN_GLASS_OPACITY,
   MIN_PANEL_ANIMATION_DURATION_MS,
+  MIN_SPLIT_PANE_FONT_SIZE,
 } from "@t3tools/contracts/settings";
 import {
   resolveSidebarStageBackdropVariant,
@@ -88,6 +90,11 @@ const COMPACT_COMPOSER_LABELS: Record<CompactComposer, string | Msg> = {
   split: msg("In split panes"),
   always: msg({ context: "compact composer" })`Always`,
 };
+
+const SPLIT_PANE_FONT_SIZES = Array.from(
+  { length: MAX_SPLIT_PANE_FONT_SIZE - MIN_SPLIT_PANE_FONT_SIZE + 1 },
+  (_, index) => MIN_SPLIT_PANE_FONT_SIZE + index,
+);
 
 const HTML_PREVIEW_WIDTH_LABELS: Record<HtmlPreviewWidth, string | Msg> = {
   chat: msg({ context: "HTML preview width" })`Match chat`,
@@ -342,6 +349,43 @@ export function AppearanceSettingsPanel() {
                   <SelectItem value="split">{gt`In split panes (default)`}</SelectItem>
                   <SelectItem value="always">{m(COMPACT_COMPOSER_LABELS.always)}</SelectItem>
                   <SelectItem value="off">{m(COMPACT_COMPOSER_LABELS.off)}</SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("split-pane-font-size")}
+          description={gt`Size of the message text in split panes.`}
+          resetAction={
+            settings.splitPaneFontSize !== DEFAULT_UNIFIED_SETTINGS.splitPaneFontSize ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset split pane text size to default`}
+                onClick={() =>
+                  updateSettings({ splitPaneFontSize: DEFAULT_UNIFIED_SETTINGS.splitPaneFontSize })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="w-full sm:w-40">
+              <Select
+                value={String(settings.splitPaneFontSize)}
+                onValueChange={(value) => updateSettings({ splitPaneFontSize: Number(value) })}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-full min-w-0"
+                  aria-label={gt`Split pane text size`}
+                >
+                  <SelectValue>{`${settings.splitPaneFontSize}px`}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {SPLIT_PANE_FONT_SIZES.map((size) => (
+                    <SelectItem key={size} value={String(size)}>
+                      {`${size}px`}
+                    </SelectItem>
+                  ))}
                 </SelectPopup>
               </Select>
             </div>
