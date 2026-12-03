@@ -120,6 +120,12 @@ export class ElectronWindow extends Context.Service<
     readonly focusedMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly setMain: (window: Electron.BrowserWindow) => Effect.Effect<void>;
     readonly clearMain: (window: Option.Option<Electron.BrowserWindow>) => Effect.Effect<void>;
+    /** A further window running the app, such as a pane moved to another monitor, until it closes. */
+    readonly addSecondary: (window: Electron.BrowserWindow) => Effect.Effect<void>;
+    /** The main or secondary app window whose renderer has this webContents id. */
+    readonly appWindowFor: (
+      webContentsId: number,
+    ) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly prepareReveal: (window: Electron.BrowserWindow) => Effect.Effect<boolean>;
     readonly reveal: (window: Electron.BrowserWindow) => Effect.Effect<void>;
     readonly sendAll: (channel: string, ...args: readonly unknown[]) => Effect.Effect<void>;
@@ -148,6 +154,7 @@ export const make = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => Effect.sync(() => windowsForegroundFocus?.close()));
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
+  const secondaryWindows = new Set<Electron.BrowserWindow>();
   const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
 
   const listWindows = Effect.try({
@@ -269,6 +276,22 @@ export const make = Effect.gen(function* () {
         }
         return Option.none();
       });
+    }),
+    addSecondary: Effect.fn("ElectronWindow.addSecondary")(function (window) {
+      return Effect.sync(() => {
+        secondaryWindows.add(window);
+        window.once("closed", () => secondaryWindows.delete(window));
+      });
+    }),
+    appWindowFor: Effect.fn("ElectronWindow.appWindowFor")(function* (webContentsId) {
+      const main = yield* liveMain;
+      if (Option.isSome(main) && main.value.webContents.id === webContentsId) return main;
+      for (const window of secondaryWindows) {
+        if (!window.isDestroyed() && window.webContents.id === webContentsId) {
+          return Option.some(window);
+        }
+      }
+      return Option.none<Electron.BrowserWindow>();
     }),
     prepareReveal: Effect.fn("ElectronWindow.prepareReveal")(function (window) {
       return Effect.promise(async () => {

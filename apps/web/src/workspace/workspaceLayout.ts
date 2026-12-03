@@ -536,3 +536,35 @@ export function splitHandles(
     }),
   ];
 }
+
+/**
+ * Takes in a thread handed over by another window: focuses it where it is already shown, fills an
+ * empty focused pane, splits beside the focused pane, or opens a tab when this one is full.
+ */
+export function adoptThread(
+  layout: WorkspaceLayout,
+  target: ThreadRouteTarget,
+  newId: () => string,
+): WorkspaceLayout {
+  const key = targetKey(target);
+  for (const tab of layout.tabs) {
+    const shown = listPanes(tab.root).find((pane) => targetKey(pane.target) === key);
+    if (shown) {
+      return updateTab(activateTab(layout, tab.id), tab.id, (current) =>
+        focusPane(current, shown.id),
+      );
+    }
+  }
+  const tab = activeTab(layout);
+  const focused = focusedPane(tab);
+  if (focused.target === null) {
+    return updateTab(layout, tab.id, (current) =>
+      dropThread(current, target, focused.id, "center", newId),
+    );
+  }
+  if (listPanes(tab.root).length >= MAX_PANES_PER_TAB)
+    return addTab(layout, createTab(newId, target));
+  return updateTab(layout, tab.id, (current) =>
+    dropThread(current, target, focused.id, "right", newId),
+  );
+}

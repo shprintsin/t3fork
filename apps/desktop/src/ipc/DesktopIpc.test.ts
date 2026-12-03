@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { assert, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
@@ -9,9 +10,14 @@ vi.mock("electron", () => ({}));
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopIpc from "./DesktopIpc.ts";
 
-it.effect("answers only the main window's top frame", () =>
+it.effect("answers only an app window's top frame", () =>
   Effect.gen(function* () {
     const mainFrame = {};
+    const paneFrame = {};
+    const windows = [
+      { webContents: { id: 1, mainFrame } },
+      { webContents: { id: 3, mainFrame: paneFrame } },
+    ] as unknown as Electron.BrowserWindow[];
     const invoke = new Map<string, DesktopIpc.DesktopIpcHandleListener>();
     const sync = new Map<string, DesktopIpc.DesktopIpcSyncListener>();
     const ipc = yield* DesktopIpc.DesktopIpc.pipe(
@@ -24,9 +30,10 @@ it.effect("answers only the main window's top frame", () =>
         }).pipe(
           Layer.provide(
             Layer.mock(ElectronWindow.ElectronWindow, {
-              main: Effect.succeedSome({
-                webContents: { id: 1, mainFrame },
-              } as unknown as Electron.BrowserWindow),
+              appWindowFor: (id) =>
+                Effect.succeed(
+                  Option.fromNullishOr(windows.find((window) => window.webContents.id === id)),
+                ),
             }),
           ),
         ),
@@ -44,6 +51,7 @@ it.effect("answers only the main window's top frame", () =>
 
     const senders = {
       app: { sender: { id: 1 }, senderFrame: mainFrame },
+      paneWindow: { sender: { id: 3 }, senderFrame: paneFrame },
       appSubframe: { sender: { id: 1 }, senderFrame: {} },
       previewGuest: { sender: { id: 2 }, senderFrame: {} },
     };
@@ -60,6 +68,7 @@ it.effect("answers only the main window's top frame", () =>
     }
     assert.deepEqual(results, {
       app: ["secret", "secret"],
+      paneWindow: ["secret", "secret"],
       appSubframe: ["rejected", undefined],
       previewGuest: ["rejected", undefined],
     });

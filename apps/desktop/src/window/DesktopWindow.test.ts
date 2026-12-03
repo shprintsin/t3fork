@@ -259,6 +259,7 @@ function layerTest(input: {
   readonly onReveal?: (window: Electron.BrowserWindow) => void;
   readonly focusedWindow?: Electron.BrowserWindow;
   readonly fallbackWindow?: Electron.BrowserWindow;
+  readonly secondaryWindows?: Electron.BrowserWindow[];
   readonly platform?: NodeJS.Platform;
   readonly appearanceWindows?: ReadonlyArray<{
     readonly window: Electron.BrowserWindow;
@@ -321,6 +322,8 @@ function layerTest(input: {
         : Effect.succeedSome(input.focusedWindow),
     setMain: (window) => Ref.set(input.mainWindow, Option.some(window)),
     clearMain: () => Ref.set(input.mainWindow, Option.none()),
+    addSecondary: (window) => Effect.sync(() => input.secondaryWindows?.push(window)),
+    appWindowFor: () => Effect.succeedNone,
     prepareReveal: () => Effect.succeed(false),
     reveal: (window) => Effect.sync(() => input.onReveal?.(window)),
     sendAll: () => Effect.void,
@@ -452,6 +455,8 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
       focusedMainOrFirst: currentMainOrFirst,
       setMain: (window) => Ref.set(mainWindow, Option.some(window)),
       clearMain: () => Ref.set(mainWindow, Option.none()),
+      addSecondary: () => Effect.void,
+      appWindowFor: () => Effect.succeedNone,
       prepareReveal: () => Effect.succeed(false),
       reveal: (window) => Ref.update(revealedWindows, (windows) => [...windows, window]),
       sendAll: () => Effect.void,
@@ -689,6 +694,38 @@ describe("DesktopWindow", () => {
           ),
         );
       }),
+  );
+
+  it.effect("opens a pane window on its route without taking over the main window", () =>
+    Effect.gen(function* () {
+      const fake = makeFakeBrowserWindow();
+      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+      const secondaryWindows: Electron.BrowserWindow[] = [];
+      const setPreviewMainWindow = vi.fn(() => Effect.void);
+      const reveal = vi.fn();
+      yield* Effect.gen(function* () {
+        const windows = yield* DesktopWindow.DesktopWindow;
+        yield* windows.openPaneWindow("/env/thread?paneWindow=w1");
+        assert.deepEqual(secondaryWindows, [fake.window]);
+        assert.isTrue(Option.isNone(yield* Ref.get(mainWindow)));
+        assert.equal(setPreviewMainWindow.mock.calls.length, 0);
+        assert.match(String(fake.loadURL.mock.calls[0]?.[0]), /\/#\/env\/thread\?paneWindow=w1$/);
+        fake.windowListeners.get("ready-to-show")?.();
+        yield* Effect.yieldNow;
+        assert.equal(reveal.mock.calls.length, 1);
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            window: fake.window,
+            createCount: yield* Ref.make(0),
+            mainWindow,
+            secondaryWindows,
+            setPreviewMainWindow,
+            onReveal: reveal,
+          }),
+        ),
+      );
+    }),
   );
 
   it.effect("leaves Cmd+W to the renderer and blocks repeated presses", () =>

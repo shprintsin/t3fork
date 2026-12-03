@@ -1,18 +1,25 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
+import type { CSSProperties } from "react";
 
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { SidebarInset } from "../components/ui/sidebar";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { retainThreadFindForRoute } from "../components/chat/threadFindStore";
 import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { WorkspaceFrame } from "../workspace/WorkspaceFrame";
-import { PaneDropOverlay, WorkspacePanes } from "../workspace/WorkspacePanes";
+import {
+  PaneActions,
+  PaneDropOverlay,
+  paneActionsWidth,
+  WorkspacePanes,
+} from "../workspace/WorkspacePanes";
 import { WorkspaceViewport } from "../workspace/WorkspaceViewport";
 import { useWorkspaceRouteSync } from "../workspace/useWorkspaceRouteSync";
-import { activeTab, listPanes } from "../workspace/workspaceLayout";
+import { activeTab, focusedPane, listPanes } from "../workspace/workspaceLayout";
 import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
 
 function ChatRouteLayout() {
@@ -20,7 +27,10 @@ function ChatRouteLayout() {
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   useWorkspaceRouteSync(shownTarget, modalOpen);
   const split = useWorkspaceLayoutStore((state) => listPanes(activeTab(state).root).length > 1);
-  const soloPaneId = useWorkspaceLayoutStore((state) => activeTab(state).focusedPaneId);
+  const soloPane = useWorkspaceLayoutStore((state) => focusedPane(activeTab(state)));
+  const singleColumn = useMediaQuery("max-sm");
+  const soloActionsWidth =
+    split || modalOpen || singleColumn ? undefined : paneActionsWidth(soloPane, true);
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
@@ -30,7 +40,16 @@ function ChatRouteLayout() {
         {split ? (
           <WorkspacePanes modalOpen={modalOpen} routeShowsThread={shownTarget !== null} />
         ) : (
-          <WorkspaceViewport className="flex-1" data-workspace-pane={soloPaneId}>
+          <WorkspaceViewport
+            className="flex-1"
+            data-workspace-pane={soloPane.id}
+            style={
+              soloActionsWidth
+                ? ({ "--pane-actions-width": soloActionsWidth } as CSSProperties)
+                : undefined
+            }
+          >
+            {soloActionsWidth ? <PaneActions pane={soloPane} solo /> : null}
             {shownTarget ? (
               <ThreadRouteView target={shownTarget} background={modalOpen} />
             ) : modalOpen ? (
@@ -38,7 +57,7 @@ function ChatRouteLayout() {
             ) : (
               <Outlet />
             )}
-            <PaneDropOverlay paneId={soloPaneId} />
+            <PaneDropOverlay paneId={soloPane.id} />
           </WorkspaceViewport>
         )}
       </WorkspaceFrame>

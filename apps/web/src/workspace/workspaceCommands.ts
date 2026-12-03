@@ -3,6 +3,7 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { type CommandHandler, registerCommands } from "../shortcuts/dispatcher";
+import { movePaneToMainWindow, popOutPane } from "./paneWindowActions";
 import { installTabSwipe } from "./tabSwipe";
 import type { PaneDirection, SplitDirection } from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
@@ -36,6 +37,8 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
         if (tab) closePane(tab.focusedPaneId);
       }),
       "pane.zoom": run(() => store().toggleZoom()),
+      "pane.popOut": run(() => void popOutPane()),
+      "pane.moveToMainWindow": run(() => void movePaneToMainWindow()),
       "pane.resizeLeft": resize("left"),
       "pane.resizeRight": resize("right"),
       "pane.resizeUp": resize("up"),

@@ -1140,6 +1140,8 @@ export interface DesktopBridge {
    * only the main process can spend a notification click's activation token.
    */
   revealWindow: () => Promise<void>;
+  /** Opens an app window on an in-app route (`/env/thread?…`), so a pane can move to another monitor. */
+  openPaneWindow?: (route: string) => Promise<void>;
   /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so

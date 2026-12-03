@@ -7,6 +7,7 @@ import {
   activeTab,
   addTab,
   adjacentPane,
+  adoptThread,
   applyRouteTarget,
   closePane,
   closeTab,
@@ -204,6 +205,46 @@ describe("route sync", () => {
     layout = applyRouteTarget(layout, thread("a"));
     expect(activeTab(layout).focusedPaneId).toBe(a);
     expect(applyRouteTarget(layout, thread("a"))).toBe(layout);
+  });
+});
+
+describe("adopting a thread from another window", () => {
+  it("fills an empty focused pane, then splits beside the focused pane", () => {
+    const newId = ids();
+    let layout = createLayout(newId);
+    layout = adoptThread(layout, thread("x"), newId);
+    expect(listPanes(activeTab(layout).root).map((pane) => pane.target)).toEqual([thread("x")]);
+    layout = adoptThread(layout, thread("y"), newId);
+    const tab = activeTab(layout);
+    expect(listPanes(tab.root).map((pane) => pane.target)).toEqual([thread("x"), thread("y")]);
+    expect(listPanes(tab.root).find((pane) => pane.id === tab.focusedPaneId)?.target).toEqual(
+      thread("y"),
+    );
+  });
+
+  it("opens a new tab instead of replacing a thread when the tab is full", () => {
+    const newId = ids();
+    let layout = createLayout(newId);
+    for (let index = 0; index < MAX_PANES_PER_TAB; index++) {
+      layout = adoptThread(layout, thread(`t${index}`), newId);
+    }
+    const full = activeTab(layout);
+    expect(listPanes(full.root)).toHaveLength(MAX_PANES_PER_TAB);
+    layout = adoptThread(layout, thread("x"), newId);
+    expect(layout.tabs).toHaveLength(2);
+    expect(layout.tabs[0]).toBe(full);
+    expect(listPanes(activeTab(layout).root).map((pane) => pane.target)).toEqual([thread("x")]);
+  });
+
+  it("focuses the thread where it is already shown, even in another tab", () => {
+    const { tab, newId } = grid();
+    const other = createTab(newId, thread("x"));
+    const layout = adoptThread({ tabs: [tab, other], activeTabId: other.id }, thread("a"), newId);
+    expect(layout.activeTabId).toBe(tab.id);
+    expect(listPanes(activeTab(layout).root).filter((pane) => pane.target !== null)).toHaveLength(
+      1,
+    );
+    expect(activeTab(layout).focusedPaneId).toBe(paneIds(tab)[0]);
   });
 });
 

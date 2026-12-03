@@ -76,6 +76,8 @@ function layerElectronWindow(destroyAll: Effect.Effect<void> = Effect.void) {
     focusedMainOrFirst: Effect.die("unexpected focused window read"),
     setMain: () => Effect.void,
     clearMain: () => Effect.void,
+    addSecondary: () => Effect.void,
+    appWindowFor: () => Effect.succeedNone,
     prepareReveal: () => Effect.succeed(false),
     reveal: () => Effect.void,
     sendAll: () => Effect.void,
@@ -92,6 +94,7 @@ function layerDesktopWindow(
 ) {
   return Layer.succeed(DesktopWindow.DesktopWindow, {
     createMain: Effect.die("unexpected window creation"),
+    openPaneWindow: () => Effect.die("unexpected pane window"),
     ensureMain: Effect.die("unexpected window creation"),
     revealOrCreateMain: Effect.die("unexpected window creation"),
     activate: input.activate ?? Effect.void,

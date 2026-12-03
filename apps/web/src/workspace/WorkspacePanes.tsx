@@ -1,7 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Outlet } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
+import {
+  Maximize2Icon,
+  Minimize2Icon,
+  SquareArrowOutDownLeftIcon,
+  SquareArrowOutUpRightIcon,
+  XIcon,
+} from "lucide-react";
 import {
   useRef,
   useState,
@@ -19,6 +25,7 @@ import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "../lib/utils";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { paneDropAt, setPaneDropHint, usePaneDropHint } from "./paneDrop";
+import { canPopOutPane, movePaneToMainWindow, popOutPane } from "./paneWindowActions";
 import { WorkspaceViewport } from "./WorkspaceViewport";
 import {
   activeTab,
@@ -32,6 +39,7 @@ import {
   type WorkspacePane,
 } from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
+import { isPaneWindow } from "./workspaceWindows";
 
 function rectStyle(rect: Omit<PaneRect, "paneId">): CSSProperties {
   return {
@@ -180,49 +188,107 @@ function swallowNextClick() {
   setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
 }
 
-function PaneActions({ paneId, zoomed }: { paneId: string; zoomed: boolean }) {
+const PANE_ACTION_WIDTH_REM = 1.625;
+
+/** The header's reserved width; a lone pane has only the window buttons. */
+export function paneActionsWidth(pane: WorkspacePane, solo = false): string | undefined {
+  const count =
+    (solo ? 0 : 2) + (canPopOutPane(pane) ? 1 : 0) + (isPaneWindow && pane.target !== null ? 1 : 0);
+  return count === 0 ? undefined : `${count * PANE_ACTION_WIDTH_REM}rem`;
+}
+
+export function PaneActions({
+  pane,
+  zoomed = false,
+  solo = false,
+}: {
+  pane: WorkspacePane;
+  zoomed?: boolean;
+  /** A tab's only pane: it can change windows but has nothing to maximize or close. */
+  solo?: boolean;
+}) {
   const gt = useGT();
   const closePane = useWorkspaceLayoutStore((state) => state.closePane);
   const toggleZoom = useWorkspaceLayoutStore((state) => state.toggleZoom);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const closeShortcut = shortcutLabelForCommand(keybindings, "pane.close");
   const zoomShortcut = shortcutLabelForCommand(keybindings, "pane.zoom");
+  const popOutShortcut = shortcutLabelForCommand(keybindings, "pane.popOut");
+  const moveBackShortcut = shortcutLabelForCommand(keybindings, "pane.moveToMainWindow");
   const zoomLabel = zoomed ? gt`Restore pane` : gt`Maximize pane`;
   const closeLabel = gt`Close pane`;
+  const popOutLabel = gt`Move to new window`;
+  const moveBackLabel = gt`Move back to main window`;
   return (
     <div
       className="absolute top-0 right-0 z-[51] flex h-(--workspace-topbar-height) items-center gap-0.5 pr-1.5 [-webkit-app-region:no-drag]"
       data-pane-actions
     >
-      <SharedTooltipTrigger
-        label={zoomShortcut ? `${zoomLabel} (${zoomShortcut})` : zoomLabel}
-        side="bottom"
-        render={
-          <Button
-            variant="ghost-muted"
-            size="icon-xs"
-            aria-label={zoomLabel}
-            data-pane-zoom
-            onClick={toggleZoom}
-          >
-            {zoomed ? <Minimize2Icon /> : <Maximize2Icon />}
-          </Button>
-        }
-      />
-      <SharedTooltipTrigger
-        label={closeShortcut ? `${closeLabel} (${closeShortcut})` : closeLabel}
-        side="bottom"
-        render={
-          <Button
-            variant="ghost-muted"
-            size="icon-xs"
-            aria-label={closeLabel}
-            onClick={() => closePane(paneId)}
-          >
-            <XIcon />
-          </Button>
-        }
-      />
+      {isPaneWindow && pane.target !== null ? (
+        <SharedTooltipTrigger
+          label={moveBackShortcut ? `${moveBackLabel} (${moveBackShortcut})` : moveBackLabel}
+          side="bottom"
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={moveBackLabel}
+              onClick={() => void movePaneToMainWindow(pane.id)}
+            >
+              <SquareArrowOutDownLeftIcon />
+            </Button>
+          }
+        />
+      ) : null}
+      {canPopOutPane(pane) ? (
+        <SharedTooltipTrigger
+          label={popOutShortcut ? `${popOutLabel} (${popOutShortcut})` : popOutLabel}
+          side="bottom"
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={popOutLabel}
+              onClick={() => void popOutPane(pane.id)}
+            >
+              <SquareArrowOutUpRightIcon />
+            </Button>
+          }
+        />
+      ) : null}
+      {solo ? null : (
+        <>
+          <SharedTooltipTrigger
+            label={zoomShortcut ? `${zoomLabel} (${zoomShortcut})` : zoomLabel}
+            side="bottom"
+            render={
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={zoomLabel}
+                data-pane-zoom
+                onClick={toggleZoom}
+              >
+                {zoomed ? <Minimize2Icon /> : <Maximize2Icon />}
+              </Button>
+            }
+          />
+          <SharedTooltipTrigger
+            label={closeShortcut ? `${closeLabel} (${closeShortcut})` : closeLabel}
+            side="bottom"
+            render={
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={closeLabel}
+                onClick={() => closePane(pane.id)}
+              >
+                <XIcon />
+              </Button>
+            }
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -348,9 +414,13 @@ export function WorkspacePanes({
                   focused &&
                   "after:pointer-events-none after:absolute after:inset-0 after:z-[45] after:ring-1 after:ring-primary/60 after:ring-inset after:content-['']",
                 draggingPaneId === pane.id && "opacity-50",
-                !singleColumn && "[--pane-actions-width:3.25rem]",
               )}
-              style={rectStyle(rect)}
+              style={
+                {
+                  ...rectStyle(rect),
+                  "--pane-actions-width": singleColumn ? undefined : paneActionsWidth(pane),
+                } as CSSProperties
+              }
               inert={hidden}
               // Pointer only: a remounting pane refocuses its own composer, which is not a choice.
               onPointerDownCapture={() => focusPane(pane.id)}
@@ -359,7 +429,7 @@ export function WorkspacePanes({
                 if (!singleColumn && startsHeaderZoom(event.target)) toggleZoom();
               }}
             >
-              {singleColumn ? null : <PaneActions paneId={pane.id} zoomed={zoomed === pane.id} />}
+              {singleColumn ? null : <PaneActions pane={pane} zoomed={zoomed === pane.id} />}
               <PaneContent
                 pane={pane}
                 focused={focused}

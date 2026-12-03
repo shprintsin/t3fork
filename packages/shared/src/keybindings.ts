@@ -136,6 +136,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "alt+shift+arrowup", command: "pane.resizeUp", when: "!terminalFocus" },
   { key: "alt+shift+arrowdown", command: "pane.resizeDown", when: "!terminalFocus" },
   { key: "mod+alt+shift+arrowup", command: "pane.zoom", when: "!terminalFocus" },
+  { key: "mod+alt+shift+o", command: "pane.popOut", when: "!terminalFocus" },
   { key: "mod+shift+w", command: "pane.close", when: "!terminalFocus" },
   { key: "mod+alt+arrowleft", command: "pane.focusLeft" },
   { key: "mod+alt+arrowright", command: "pane.focusRight" },

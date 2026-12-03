@@ -10,6 +10,7 @@ import {
   activateTab,
   addTab,
   adjacentPane,
+  adoptThread,
   applyRouteTarget,
   closePane,
   closeTab,
@@ -33,6 +34,7 @@ import {
   type WorkspaceLayout,
   type WorkspaceNode,
 } from "./workspaceLayout";
+import { workspaceLayoutStorage, workspaceLayoutStorageKey } from "./workspaceWindows";
 
 interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   /** The route target last applied, so only a real navigation moves a thread into a pane. */
@@ -55,11 +57,12 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   activateTab: (tabId: string) => void;
   cycleTab: (step: 1 | -1) => void;
   moveTab: (tabId: string, toIndex: number) => void;
+  adoptThread: (target: ThreadRouteTarget) => void;
 }
 
 const isThreadRef = Schema.is(ScopedThreadRef);
 
-function isTarget(value: unknown): value is ThreadRouteTarget | null {
+export function isTarget(value: unknown): value is ThreadRouteTarget | null {
   if (value === null) return true;
   const target = value as ThreadRouteTarget | undefined;
   if (target?.kind === "server") return isThreadRef(target.threadRef);
@@ -180,12 +183,11 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       activateTab: (tabId) => set((state) => activateTab(state, tabId)),
       cycleTab: (step) => set((state) => cycleTab(state, step)),
       moveTab: (tabId, toIndex) => set((state) => moveTab(state, tabId, toIndex)),
+      adoptThread: (target) => set((state) => adoptThread(state, target, randomUUID)),
     }),
     {
-      name: "t3fork:workspace-layout:v1",
-      storage: createJSONStorage(() =>
-        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
-      ),
+      name: workspaceLayoutStorageKey("t3fork:workspace-layout:v1"),
+      storage: createJSONStorage(() => resolveStorage(workspaceLayoutStorage())),
       version: 1,
       partialize: ({ tabs, activeTabId }) => ({ tabs, activeTabId }),
       merge: (persisted, current) =>

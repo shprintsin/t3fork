@@ -62,6 +62,8 @@ import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state
 import { environmentShell } from "./state/shell";
 import { installChatRouteCommands } from "./shortcuts/chatRouteCommands";
 import { installWorkspaceCommands } from "./workspace/workspaceCommands";
+import { isTarget, useWorkspaceLayoutStore } from "./workspace/workspaceLayoutStore";
+import { isPaneWindow, startWorkspaceWindowHandoff } from "./workspace/workspaceWindows";
 import { startWorkspaceFocus } from "./lib/workspaceFocus";
 import { m } from "./i18n/messages";
 import { startI18n } from "./i18n/runtime";
@@ -297,6 +299,10 @@ export function startAppServices(): AppRouter {
   startBrowserProfileReporting();
   installChatRouteCommands(router);
   installWorkspaceCommands(router);
+  startWorkspaceWindowHandoff(
+    (target) => useWorkspaceLayoutStore.getState().adoptThread(target),
+    isTarget,
+  );
   installCommandPaletteCommands(router);
   registerOpenFavoriteEditorCommand();
   startThreadOverlayRetention(router);
@@ -324,9 +330,12 @@ export function startAppServices(): AppRouter {
   startHostFreezeToasts();
   startLegacyThreadMigrationToast();
   startPermissionUpdateNotices(router);
-  startThreadNotifications(appAtomRegistry, router);
-  startGuideRunNotifications(appAtomRegistry, router);
-  if (isElectron) startDesktopUpdateLaunchNotice();
+  // The main window notifies for every thread; a pane window doing so too would double each one.
+  if (!isPaneWindow) {
+    startThreadNotifications(appAtomRegistry, router);
+    startGuideRunNotifications(appAtomRegistry, router);
+    if (isElectron) startDesktopUpdateLaunchNotice();
+  }
 
   return router;
 }

@@ -92,9 +92,13 @@ import {
   Rows2Icon,
   SquareXIcon,
   Maximize2Icon,
+  SquareArrowOutDownLeftIcon,
+  SquareArrowOutUpRightIcon,
 } from "lucide-react";
+import { movePaneToMainWindow, popOutPane } from "../workspace/paneWindowActions";
 import { activeTab } from "../workspace/workspaceLayout";
 import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
+import { isPaneWindow } from "../workspace/workspaceWindows";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
@@ -1955,6 +1959,24 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "pane.zoom",
       run: () => useWorkspaceLayoutStore.getState().toggleZoom(),
     },
+    {
+      value: "action:pane-pop-out",
+      title: gt`Move pane to new window`,
+      icon: <SquareArrowOutUpRightIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pane.popOut",
+      run: () => void popOutPane(),
+    },
+    ...(isPaneWindow
+      ? [
+          {
+            value: "action:pane-move-to-main-window",
+            title: gt`Move pane back to main window`,
+            icon: <SquareArrowOutDownLeftIcon className={ITEM_ICON_CLASS} />,
+            shortcutCommand: "pane.moveToMainWindow",
+            run: () => void movePaneToMainWindow(),
+          } as const,
+        ]
+      : []),
     {
       value: "action:tab-new",
       title: gt`New tab`,
