@@ -7,6 +7,7 @@ import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { isSplitViewActive } from "../workspace/workspaceLayoutStore";
 
 /** Return `false` to let the next scope handle the event. */
 export type CommandHandler = (event: KeyboardEvent) => boolean | void;
@@ -50,6 +51,7 @@ function readFocusContext(event: KeyboardEvent): Partial<ShortcutMatchContext> {
     previewFocus: isPreviewFocused(),
     editableFocus: isEditableFocused(event.target),
     modelPickerOpen: isModelPickerOpen(),
+    splitView: isSplitViewActive(),
   };
 }
 

@@ -1,11 +1,12 @@
 import type { AnyRouter } from "@tanstack/react-router";
+import { PANE_FOCUS_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { type CommandHandler, registerCommands } from "../shortcuts/dispatcher";
 import { movePaneToMainWindow, popOutPane } from "./paneWindowActions";
 import { installTabSwipe } from "./tabSwipe";
-import type { PaneDirection, SplitDirection } from "./workspaceLayout";
+import { activeTab, listPanes, type PaneDirection, type SplitDirection } from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 
 const CHAT_ROUTE_ID = "/_chat";
@@ -22,6 +23,15 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
   const split = (direction: SplitDirection) => run(() => store().splitFocusedPane(direction));
   const focus = (direction: PaneDirection) => run(() => store().focusAdjacentPane(direction));
   const resize = (direction: PaneDirection) => run(() => store().resizeFocusedPane(direction));
+  const focusNumbered = Object.fromEntries(
+    PANE_FOCUS_KEYBINDING_COMMANDS.map((command, index) => [
+      command,
+      run(() => {
+        const pane = listPanes(activeTab(store()).root)[index];
+        if (pane) store().focusPane(pane.id);
+      }),
+    ]),
+  );
   const when = () =>
     router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
     !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
@@ -47,6 +57,7 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
       "pane.focusRight": focus("right"),
       "pane.focusUp": focus("up"),
       "pane.focusDown": focus("down"),
+      ...focusNumbered,
       "tab.new": run(() => store().newTab()),
       "tab.next": run(() => store().cycleTab(1)),
       "tab.previous": run(() => store().cycleTab(-1)),

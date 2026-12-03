@@ -585,6 +585,9 @@ export function commandLabel(command: KeybindingCommand, resolve: MessageResolve
   if (raw.startsWith("thread.jump.")) {
     return resolve(msg`Thread: Jump: ${{ n: raw.slice("thread.jump.".length) }}`);
   }
+  if (raw.startsWith("pane.focus.")) {
+    return resolve(msg`Pane: Focus Pane ${{ n: raw.slice("pane.focus.".length) }}`);
+  }
   if (raw.startsWith("modelPicker.jump.")) {
     return resolve(msg`Model Picker: Jump: ${{ n: raw.slice("modelPicker.jump.".length) }}`);
   }

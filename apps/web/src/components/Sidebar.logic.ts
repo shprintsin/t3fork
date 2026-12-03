@@ -25,6 +25,7 @@ import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/sh
 import {
   type ContextMenuItem,
   type EnvironmentId,
+  PANE_FOCUS_KEYBINDING_COMMANDS,
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
   type ThreadId,
@@ -59,6 +60,7 @@ import { isModelPickerOpen, subscribeToModelPickerVisibility } from "../modelPic
 import { shortcutModifierStore } from "../shortcutModifierState";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
+import { isSplitViewActive, useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
 
 export function shouldNavigateAfterThreadPark(input: {
   readonly threadKey: string;
@@ -696,6 +698,7 @@ export function threadShortcutContext(routeThreadRef: ScopedThreadRef | null) {
       "preview",
     rightPanelOpen: isRightPanelOpen(routeThreadRef),
     modelPickerOpen: isModelPickerOpen(),
+    splitView: isSplitViewActive(),
     isWeb: !isElectron,
     isDesktop: isElectron,
   };
@@ -752,7 +755,9 @@ function subscribeToThreadJumpHintInputs(listener: () => void): () => void {
   const unsubscribeTerminals = useTerminalUiStateStore.subscribe(listener);
   const unsubscribeRightPanels = useRightPanelStore.subscribe(listener);
   const unsubscribeModelPicker = subscribeToModelPickerVisibility(listener);
+  const unsubscribeLayout = useWorkspaceLayoutStore.subscribe(listener);
   return () => {
+    unsubscribeLayout();
     unsubscribeHold();
     unsubscribeModifiers();
     unsubscribeFocus();
@@ -779,6 +784,21 @@ export function useThreadJumpHintsVisible(
         platform: navigator.platform,
         context: threadShortcutContext(routeThreadRef),
       }),
+  );
+}
+
+/** Pane numbers appear on the same hold as thread jump hints, while the number keys pick panes. */
+export function usePaneJumpHintsVisible(keybindings: ResolvedKeybindingsConfig): boolean {
+  return React.useSyncExternalStore(
+    subscribeToThreadJumpHintInputs,
+    () =>
+      threadJumpModifierHold.getSnapshot() &&
+      shouldShowThreadJumpHintsForModifiers(
+        shortcutModifierStore.getSnapshot(),
+        keybindings,
+        { platform: navigator.platform, context: threadShortcutContext(null) },
+        PANE_FOCUS_KEYBINDING_COMMANDS,
+      ),
   );
 }
 
