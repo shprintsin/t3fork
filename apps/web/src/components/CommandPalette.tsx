@@ -92,6 +92,7 @@ import {
   Rows2Icon,
   SquareXIcon,
   Maximize2Icon,
+  MinusIcon,
   SquareArrowOutDownLeftIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react";
@@ -1958,6 +1959,16 @@ function OpenCommandPaletteDialog(props: {
       icon: <Maximize2Icon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "pane.zoom",
       run: () => useWorkspaceLayoutStore.getState().toggleZoom(),
+    },
+    {
+      value: "action:pane-minimize",
+      title: gt`Minimize pane`,
+      icon: <MinusIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pane.minimize",
+      run: () => {
+        const store = useWorkspaceLayoutStore.getState();
+        store.minimizePane(activeTab(store).focusedPaneId);
+      },
     },
     {
       value: "action:pane-pop-out",

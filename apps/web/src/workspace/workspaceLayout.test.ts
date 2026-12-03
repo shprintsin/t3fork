@@ -19,6 +19,8 @@ import {
   focusPane,
   listPanes,
   MAX_PANES_PER_TAB,
+  minimizedPanes,
+  minimizePane,
   paneRects,
   resizeFocusedPane,
   resizeSplit,
@@ -26,6 +28,7 @@ import {
   swapPanes,
   toggleZoom,
   unshareSplit,
+  visibleRoot,
   zoomedPane,
   type WorkspaceLayout,
   type WorkspaceTab,
@@ -261,5 +264,55 @@ describe("tabs", () => {
     layout = closeTab(layout, first, newId);
     expect(layout.tabs).toHaveLength(1);
     expect(layout.activeTabId).not.toBe(first);
+  });
+});
+
+describe("minimized panes", () => {
+  const rectOf = (tab: WorkspaceTab, paneId: string) =>
+    paneRects(visibleRoot(tab)).find((rect) => rect.paneId === paneId);
+
+  it("gives a minimized pane's space to its neighbour and takes it back at the old size", () => {
+    const { tab, a, c } = grid();
+    const before = paneRects(tab.root);
+    const minimized = minimizePane(tab, c);
+    expect(minimizedPanes(minimized).map((pane) => pane.id)).toEqual([c]);
+    expect(rectOf(minimized, a)).toEqual({ paneId: a, x: 0, y: 0, width: 0.5, height: 1 });
+    expect(rectOf(minimized, c)).toBeUndefined();
+    const restored = focusPane(minimized, c);
+    expect(minimizedPanes(restored)).toEqual([]);
+    expect(restored.focusedPaneId).toBe(c);
+    expect(paneRects(visibleRoot(restored))).toEqual(before);
+  });
+
+  it("moves focus off a minimized pane and keeps one pane on screen", () => {
+    const newId = ids();
+    let tab = createTab(newId, thread("a"));
+    const [a] = paneIds(tab);
+    tab = splitPane(tab, a!, "row", newId);
+    const b = tab.focusedPaneId;
+    tab = minimizePane(tab, b);
+    expect(tab.focusedPaneId).toBe(a);
+    expect(minimizePane(tab, a!)).toBe(tab);
+  });
+
+  it("keeps panes minimized through splits and drops them when closed", () => {
+    let { tab, a, b, c, newId } = grid();
+    tab = minimizePane(tab, c);
+    tab = splitPane(tab, b, "row", newId);
+    expect(minimizedPanes(tab).map((pane) => pane.id)).toEqual([c]);
+    tab = closePane(tab, c)!;
+    expect(minimizedPanes(tab)).toEqual([]);
+    expect(rectOf(tab, a)?.height).toBe(1);
+  });
+
+  it("restores a minimized pane when the route opens its thread", () => {
+    const newId = ids();
+    let tab = createTab(newId, thread("a"));
+    const [a] = paneIds(tab);
+    tab = splitPane(tab, a!, "row", newId);
+    tab = minimizePane(tab, a!);
+    const layout = applyRouteTarget({ tabs: [tab], activeTabId: tab.id }, thread("a"));
+    expect(activeTab(layout).focusedPaneId).toBe(a);
+    expect(minimizedPanes(activeTab(layout))).toEqual([]);
   });
 });

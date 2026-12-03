@@ -21,6 +21,7 @@ import {
   dropPane,
   dropThread,
   focusPane,
+  minimizePane,
   moveTab,
   resizeFocusedPane,
   resizeSplit,
@@ -28,6 +29,7 @@ import {
   swapPanes,
   toggleZoom,
   unshareSplit,
+  visibleRoot,
   updateActiveTab,
   type PaneDirection,
   type PaneDropZone,
@@ -53,6 +55,7 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   dropPane: (paneId: string, targetId: string, zone: PaneDropZone) => void;
   dropThread: (target: ThreadRouteTarget, targetId: string, zone: PaneDropZone) => void;
   toggleZoom: () => void;
+  minimizePane: (paneId: string) => void;
   newTab: () => void;
   closeTab: (tabId: string) => void;
   activateTab: (tabId: string) => void;
@@ -93,6 +96,9 @@ function isLayout(value: unknown): value is WorkspaceLayout {
         typeof tab?.id === "string" &&
         typeof tab.focusedPaneId === "string" &&
         (tab.zoomedPaneId === undefined || typeof tab.zoomedPaneId === "string") &&
+        (tab.minimizedPaneIds === undefined ||
+          (Array.isArray(tab.minimizedPaneIds) &&
+            tab.minimizedPaneIds.every((paneId: unknown) => typeof paneId === "string"))) &&
         isNode(tab.root),
     ) &&
     layout.tabs.some((tab) => tab.id === layout.activeTabId)
@@ -179,6 +185,8 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
           ),
         ),
       toggleZoom: () => set((state) => updateActiveTab(state, toggleZoom, randomUUID)),
+      minimizePane: (paneId) =>
+        set((state) => updateActiveTab(state, (tab) => minimizePane(tab, paneId), randomUUID)),
       newTab: () => set((state) => addTab(state, createTab(randomUUID))),
       closeTab: (tabId) => set((state) => closeTab(state, tabId, randomUUID)),
       activateTab: (tabId) => set((state) => activateTab(state, tabId)),
@@ -201,5 +209,5 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
 
 /** Whether the active tab shows more than one pane, so the number keys pick panes. */
 export function isSplitViewActive(): boolean {
-  return activeTab(useWorkspaceLayoutStore.getState()).root.kind === "split";
+  return visibleRoot(activeTab(useWorkspaceLayoutStore.getState())).kind === "split";
 }

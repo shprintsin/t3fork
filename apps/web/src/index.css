@@ -2534,6 +2534,18 @@ code {
   min-height: calc(1lh + 0.5rem);
 }
 
+/* The model picker keeps only its provider icon here; its menu still names the model. */
+[data-compact-composer="collapsed"] [data-chat-provider-model-picker] {
+  min-width: 0;
+}
+
+[data-compact-composer="collapsed"]
+  [data-chat-provider-model-picker]
+  > span
+  > :not([data-chat-provider-model-picker-icon]) {
+  display: none;
+}
+
 /* HTML preview width setting. ChatCanvas measures this and never lays a
    preview out narrower than the chat column. */
 :root[data-html-preview-width="wide"] {

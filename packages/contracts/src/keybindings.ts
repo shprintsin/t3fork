@@ -76,6 +76,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "pane.splitDown",
   "pane.close",
   "pane.zoom",
+  "pane.minimize",
   "pane.popOut",
   "pane.moveToMainWindow",
   "pane.resizeLeft",

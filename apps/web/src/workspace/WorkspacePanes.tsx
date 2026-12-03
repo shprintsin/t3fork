@@ -4,6 +4,8 @@ import { T, useGT } from "gt-react";
 import {
   Maximize2Icon,
   Minimize2Icon,
+  MinusIcon,
+  PlusIcon,
   SquareArrowOutDownLeftIcon,
   SquareArrowOutUpRightIcon,
   XIcon,
@@ -24,6 +26,7 @@ import { SidebarInset } from "../components/ui/sidebar";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "../lib/utils";
+import { useQuietThreadShell } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { paneDropAt, setPaneDropHint, usePaneDropHint } from "./paneDrop";
 import { canPopOutPane, movePaneToMainWindow, popOutPane } from "./paneWindowActions";
@@ -31,8 +34,10 @@ import { WorkspaceViewport } from "./WorkspaceViewport";
 import {
   activeTab,
   listPanes,
+  minimizedPanes,
   paneRects,
   splitHandles,
+  visibleRoot,
   zoomedPane,
   type PaneDropZone,
   type PaneRect,
@@ -74,8 +79,9 @@ function SplitHandleView({
     const splitId = before ? unshareSplit(handle.splitId, before) : handle.splitId;
     const store = useWorkspaceLayoutStore.getState();
     const dragged =
-      splitHandles(activeTab(store).root).find((candidate) => candidate.splitId === splitId) ??
-      handle;
+      splitHandles(visibleRoot(activeTab(store))).find(
+        (candidate) => candidate.splitId === splitId,
+      ) ?? handle;
     setDragging(true);
     const onMove = (move: PointerEvent) => {
       const ratio = row
@@ -192,9 +198,16 @@ function swallowNextClick() {
 const PANE_ACTION_WIDTH_REM = 1.625;
 
 /** The header's reserved width; a lone pane has only the window buttons. */
-export function paneActionsWidth(pane: WorkspacePane, solo = false): string | undefined {
+export function paneActionsWidth(
+  pane: WorkspacePane,
+  solo = false,
+  minimizable = false,
+): string | undefined {
   const count =
-    (solo ? 0 : 2) + (canPopOutPane(pane) ? 1 : 0) + (isPaneWindow && pane.target !== null ? 1 : 0);
+    (solo ? 0 : 2) +
+    (minimizable ? 1 : 0) +
+    (canPopOutPane(pane) ? 1 : 0) +
+    (isPaneWindow && pane.target !== null ? 1 : 0);
   return count === 0 ? undefined : `${count * PANE_ACTION_WIDTH_REM}rem`;
 }
 
@@ -202,22 +215,28 @@ export function PaneActions({
   pane,
   zoomed = false,
   solo = false,
+  minimizable = false,
 }: {
   pane: WorkspacePane;
   zoomed?: boolean;
   /** A tab's only pane: it can change windows but has nothing to maximize or close. */
   solo?: boolean;
+  /** Another pane stays on screen to take this one's space. */
+  minimizable?: boolean;
 }) {
   const gt = useGT();
   const closePane = useWorkspaceLayoutStore((state) => state.closePane);
+  const minimizePane = useWorkspaceLayoutStore((state) => state.minimizePane);
   const toggleZoom = useWorkspaceLayoutStore((state) => state.toggleZoom);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const closeShortcut = shortcutLabelForCommand(keybindings, "pane.close");
   const zoomShortcut = shortcutLabelForCommand(keybindings, "pane.zoom");
+  const minimizeShortcut = shortcutLabelForCommand(keybindings, "pane.minimize");
   const popOutShortcut = shortcutLabelForCommand(keybindings, "pane.popOut");
   const moveBackShortcut = shortcutLabelForCommand(keybindings, "pane.moveToMainWindow");
   const zoomLabel = zoomed ? gt`Restore pane` : gt`Maximize pane`;
   const closeLabel = gt`Close pane`;
+  const minimizeLabel = gt`Minimize pane`;
   const popOutLabel = gt`Move to new window`;
   const moveBackLabel = gt`Move back to main window`;
   return (
@@ -257,6 +276,22 @@ export function PaneActions({
           }
         />
       ) : null}
+      {minimizable && !zoomed ? (
+        <SharedTooltipTrigger
+          label={minimizeShortcut ? `${minimizeLabel} (${minimizeShortcut})` : minimizeLabel}
+          side="bottom"
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={minimizeLabel}
+              onClick={() => minimizePane(pane.id)}
+            >
+              <MinusIcon />
+            </Button>
+          }
+        />
+      ) : null}
       {solo ? null : (
         <>
           <SharedTooltipTrigger
@@ -290,6 +325,41 @@ export function PaneActions({
           />
         </>
       )}
+    </div>
+  );
+}
+
+function MinimizedPaneButton({ pane }: { pane: WorkspacePane }) {
+  const gt = useGT();
+  const focusPane = useWorkspaceLayoutStore((state) => state.focusPane);
+  const target = pane.target;
+  const shell = useQuietThreadShell(target?.kind === "server" ? target.threadRef : null);
+  const title =
+    target === null
+      ? gt`Empty pane`
+      : target.kind === "draft"
+        ? gt`New thread`
+        : (shell?.title ?? gt`Thread`);
+  return (
+    <button
+      type="button"
+      aria-label={gt`Restore ${{ title }}`}
+      onClick={() => focusPane(pane.id)}
+      className="flex max-w-64 min-w-0 shrink-0 items-center gap-2 border-r px-3 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+    >
+      <span className="truncate">{title}</span>
+      <PlusIcon aria-hidden className="size-3.5 shrink-0" />
+    </button>
+  );
+}
+
+/** Minimized panes wait here; restoring one gives it back its place and size. */
+function MinimizedPaneStrip({ panes }: { panes: readonly WorkspacePane[] }) {
+  return (
+    <div className="flex h-8 shrink-0 overflow-x-auto border-t bg-muted/40">
+      {panes.map((pane) => (
+        <MinimizedPaneButton key={pane.id} pane={pane} />
+      ))}
     </div>
   );
 }
@@ -346,17 +416,20 @@ export function WorkspacePanes({
   const [draggingPaneId, setDraggingPaneId] = useState<string | null>(null);
   const singleColumn = useMediaQuery("max-sm");
   const panes = listPanes(tab.root);
-  const rects = new Map(paneRects(tab.root).map((rect) => [rect.paneId, rect]));
+  const shown = visibleRoot(tab);
+  const shownPanes = listPanes(shown);
+  const minimized = minimizedPanes(tab);
+  const rects = new Map(paneRects(shown).map((rect) => [rect.paneId, rect]));
   const zoomed = singleColumn ? null : zoomedPane(tab);
-  const handles = singleColumn || zoomed !== null ? [] : splitHandles(tab.root);
-  const showFocus = panes.length > 1 && !singleColumn && zoomed === null;
+  const handles = singleColumn || zoomed !== null ? [] : splitHandles(shown);
+  const showFocus = shownPanes.length > 1 && !singleColumn && zoomed === null;
   const showNumbers =
-    usePaneJumpHintsVisible(useAtomValue(primaryServerKeybindingsAtom)) && panes.length > 1;
+    usePaneJumpHintsVisible(useAtomValue(primaryServerKeybindingsAtom)) && shownPanes.length > 1;
   const full = { x: 0, y: 0, width: 1, height: 1 };
 
   /** A pane's header drags it like a window: drop it beside another pane's edge, or on it to swap. */
   const onHeaderPointerDown = (paneId: string, event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || panes.length < 2 || !startsHeaderDrag(event.target)) return;
+    if (event.button !== 0 || shownPanes.length < 2 || !startsHeaderDrag(event.target)) return;
     const origin = { x: event.clientX, y: event.clientY };
     let dragging = false;
     const onMove = (move: PointerEvent) => {
@@ -387,70 +460,79 @@ export function WorkspacePanes({
   };
 
   return (
-    <div
-      ref={container}
-      className={cn(
-        "relative min-h-0 min-w-0 flex-1",
-        draggingPaneId !== null && "cursor-grabbing select-none",
-      )}
-    >
-      {/* A stable order, so moving a pane restyles it instead of moving its node and losing scroll. */}
-      {panes
-        .toSorted((a, b) => a.id.localeCompare(b.id))
-        .map((pane) => {
-          const focused = pane.id === tab.focusedPaneId;
-          if (singleColumn && !focused) return null;
-          const hidden = zoomed !== null && zoomed !== pane.id;
-          const rect = singleColumn || zoomed === pane.id ? full : rects.get(pane.id)!;
-          return (
-            <WorkspaceViewport
-              key={pane.id}
-              splitPane
-              data-workspace-pane={pane.id}
-              data-focused={(showFocus && focused) || undefined}
-              className={cn(
-                "group/pane absolute",
-                // Keeps this pane's fixed titlebar controls under the focused pane's sheets.
-                !focused && "isolate",
-                hidden && "invisible",
-                showFocus &&
-                  focused &&
-                  "after:pointer-events-none after:absolute after:inset-0 after:z-[45] after:ring-1 after:ring-primary/60 after:ring-inset after:content-['']",
-                draggingPaneId === pane.id && "opacity-50",
-              )}
-              style={
-                {
-                  ...rectStyle(rect),
-                  "--pane-actions-width": singleColumn ? undefined : paneActionsWidth(pane),
-                } as CSSProperties
-              }
-              inert={hidden}
-              // Pointer only: a remounting pane refocuses its own composer, which is not a choice.
-              onPointerDownCapture={() => focusPane(pane.id)}
-              onPointerDown={(event) => onHeaderPointerDown(pane.id, event)}
-              onDoubleClick={(event) => {
-                if (!singleColumn && startsHeaderZoom(event.target)) toggleZoom();
-              }}
-            >
-              {singleColumn ? null : <PaneActions pane={pane} zoomed={zoomed === pane.id} />}
-              {showNumbers && !hidden && panes.indexOf(pane) < 9 ? (
-                <span className="pointer-events-none absolute top-1.5 left-1.5 z-50 bg-primary px-1 text-2xs leading-4 font-medium text-primary-foreground tabular-nums">
-                  {panes.indexOf(pane) + 1}
-                </span>
-              ) : null}
-              <PaneContent
-                pane={pane}
-                focused={focused}
-                modalOpen={modalOpen}
-                routeShowsThread={routeShowsThread}
-              />
-              <PaneDropOverlay paneId={pane.id} />
-            </WorkspaceViewport>
-          );
-        })}
-      {handles.map((handle) => (
-        <SplitHandleView key={handle.splitId} handle={handle} container={container} />
-      ))}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        ref={container}
+        className={cn(
+          "relative min-h-0 min-w-0 flex-1",
+          draggingPaneId !== null && "cursor-grabbing select-none",
+        )}
+      >
+        {/* A stable order, so moving a pane restyles it instead of moving its node and losing scroll. */}
+        {panes
+          .toSorted((a, b) => a.id.localeCompare(b.id))
+          .map((pane) => {
+            const focused = pane.id === tab.focusedPaneId;
+            if (singleColumn && !focused) return null;
+            const shownIndex = shownPanes.indexOf(pane);
+            const hidden = shownIndex === -1 || (zoomed !== null && zoomed !== pane.id);
+            const rect = singleColumn || zoomed === pane.id ? full : (rects.get(pane.id) ?? full);
+            const minimizable = shownPanes.length > 1 && shownIndex !== -1;
+            return (
+              <WorkspaceViewport
+                key={pane.id}
+                splitPane
+                data-workspace-pane={pane.id}
+                data-focused={(showFocus && focused) || undefined}
+                className={cn(
+                  "group/pane absolute",
+                  // Keeps this pane's fixed titlebar controls under the focused pane's sheets.
+                  !focused && "isolate",
+                  hidden && "invisible",
+                  showFocus &&
+                    focused &&
+                    "after:pointer-events-none after:absolute after:inset-0 after:z-[45] after:ring-1 after:ring-primary/60 after:ring-inset after:content-['']",
+                  draggingPaneId === pane.id && "opacity-50",
+                )}
+                style={
+                  {
+                    ...rectStyle(rect),
+                    "--pane-actions-width": singleColumn
+                      ? undefined
+                      : paneActionsWidth(pane, false, minimizable),
+                  } as CSSProperties
+                }
+                inert={hidden}
+                // Pointer only: a remounting pane refocuses its own composer, which is not a choice.
+                onPointerDownCapture={() => focusPane(pane.id)}
+                onPointerDown={(event) => onHeaderPointerDown(pane.id, event)}
+                onDoubleClick={(event) => {
+                  if (!singleColumn && startsHeaderZoom(event.target)) toggleZoom();
+                }}
+              >
+                {singleColumn ? null : (
+                  <PaneActions pane={pane} zoomed={zoomed === pane.id} minimizable={minimizable} />
+                )}
+                {showNumbers && !hidden && shownIndex < 9 ? (
+                  <span className="pointer-events-none absolute top-1.5 left-1.5 z-50 bg-primary px-1 text-2xs leading-4 font-medium text-primary-foreground tabular-nums">
+                    {shownIndex + 1}
+                  </span>
+                ) : null}
+                <PaneContent
+                  pane={pane}
+                  focused={focused}
+                  modalOpen={modalOpen}
+                  routeShowsThread={routeShowsThread}
+                />
+                <PaneDropOverlay paneId={pane.id} />
+              </WorkspaceViewport>
+            );
+          })}
+        {handles.map((handle) => (
+          <SplitHandleView key={handle.splitId} handle={handle} container={container} />
+        ))}
+      </div>
+      {minimized.length > 0 ? <MinimizedPaneStrip panes={minimized} /> : null}
     </div>
   );
 }
