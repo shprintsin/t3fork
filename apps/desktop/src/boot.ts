@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Runs before main.cjs loads, so only Node itself is available to pick the data folder.
 // Personal fork build: runs beside the official app with its own data, profile and no updates.
 const nodeOs = require("node:os");
 const nodePath = require("node:path");
