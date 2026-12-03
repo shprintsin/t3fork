@@ -6,7 +6,13 @@ import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { type CommandHandler, registerCommands } from "../shortcuts/dispatcher";
 import { movePaneToMainWindow, popOutPane } from "./paneWindowActions";
 import { installTabSwipe } from "./tabSwipe";
-import { activeTab, listPanes, type PaneDirection, type SplitDirection } from "./workspaceLayout";
+import {
+  activeTab,
+  listPanes,
+  visibleRoot,
+  type PaneDirection,
+  type SplitDirection,
+} from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 
 const CHAT_ROUTE_ID = "/_chat";
@@ -27,7 +33,7 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
     PANE_FOCUS_KEYBINDING_COMMANDS.map((command, index) => [
       command,
       run(() => {
-        const pane = listPanes(activeTab(store()).root)[index];
+        const pane = listPanes(visibleRoot(activeTab(store())))[index];
         if (pane) store().focusPane(pane.id);
       }),
     ]),
@@ -47,6 +53,10 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
         if (tab) closePane(tab.focusedPaneId);
       }),
       "pane.zoom": run(() => store().toggleZoom()),
+      "pane.minimize": run(() => {
+        const { minimizePane } = store();
+        minimizePane(activeTab(store()).focusedPaneId);
+      }),
       "pane.popOut": run(() => void popOutPane()),
       "pane.moveToMainWindow": run(() => void movePaneToMainWindow()),
       "pane.resizeLeft": resize("left"),

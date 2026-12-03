@@ -36,6 +36,11 @@ export interface WorkspaceTab {
   readonly focusedPaneId: string;
   /** Shown alone over the others while it has focus. */
   readonly zoomedPaneId?: string;
+  /**
+   * Folded into the strip under the tab. They keep their place in the tree, so the panes beside
+   * them take their space and give it back, at the old size, when they are restored.
+   */
+  readonly minimizedPaneIds?: readonly string[];
 }
 
 export interface WorkspaceLayout {
@@ -110,22 +115,59 @@ function updateTab(
   };
 }
 
-/** A layout change ends the zoom, so a new or moved pane is never hidden behind it. */
+/**
+ * A layout change ends the zoom, so a new or moved pane is never hidden behind it. The focused
+ * pane is never minimized, so focusing a minimized pane restores it.
+ */
 function withLayout(tab: WorkspaceTab, root: WorkspaceNode, focusedPaneId: string): WorkspaceTab {
-  return { id: tab.id, root, focusedPaneId };
+  const minimizedPaneIds = (tab.minimizedPaneIds ?? []).filter(
+    (paneId) => paneId !== focusedPaneId && findPane(root, paneId) !== null,
+  );
+  return minimizedPaneIds.length === 0
+    ? { id: tab.id, root, focusedPaneId }
+    : { id: tab.id, root, focusedPaneId, minimizedPaneIds };
+}
+
+/** The tree as laid out on screen: minimized panes drop out and their neighbours take the space. */
+export function visibleRoot(tab: WorkspaceTab): WorkspaceNode {
+  const minimized = new Set(tab.minimizedPaneIds);
+  if (minimized.size === 0) return tab.root;
+  return (
+    mapNode(tab.root, (node) => (node.kind === "pane" && minimized.has(node.id) ? null : node)) ??
+    tab.root
+  );
+}
+
+export function minimizedPanes(tab: WorkspaceTab): WorkspacePane[] {
+  const minimized = new Set(tab.minimizedPaneIds);
+  return listPanes(tab.root).filter((pane) => minimized.has(pane.id));
+}
+
+/** Folds a pane into the tab's strip; the last pane on screen stays. */
+export function minimizePane(tab: WorkspaceTab, paneId: string): WorkspaceTab {
+  const shown = visibleRoot(tab);
+  if (shown.kind === "pane" || findPane(shown, paneId) === null) return tab;
+  const focusedPaneId =
+    tab.focusedPaneId === paneId ? listPanes(siblingOf(shown, paneId)!)[0]!.id : tab.focusedPaneId;
+  return {
+    id: tab.id,
+    root: tab.root,
+    focusedPaneId,
+    minimizedPaneIds: [...(tab.minimizedPaneIds ?? []), paneId],
+  };
 }
 
 /** The zoomed pane, while it still has focus and has others to cover. */
 export function zoomedPane(tab: WorkspaceTab): string | null {
   const zoomed = tab.zoomedPaneId;
-  return zoomed !== undefined && zoomed === tab.focusedPaneId && tab.root.kind === "split"
+  return zoomed !== undefined && zoomed === tab.focusedPaneId && visibleRoot(tab).kind === "split"
     ? zoomed
     : null;
 }
 
 export function toggleZoom(tab: WorkspaceTab): WorkspaceTab {
   if (zoomedPane(tab) !== null) return withLayout(tab, tab.root, tab.focusedPaneId);
-  if (tab.root.kind === "pane") return tab;
+  if (visibleRoot(tab).kind === "pane") return tab;
   return { ...tab, zoomedPaneId: tab.focusedPaneId };
 }
 
@@ -223,8 +265,12 @@ export function closePane(tab: WorkspaceTab, paneId: string): WorkspaceTab | nul
   );
   if (root === null) return null;
   const sibling = siblingOf(tab.root, paneId) ?? root;
-  const focusedPaneId =
-    tab.focusedPaneId === paneId ? listPanes(sibling)[0]!.id : tab.focusedPaneId;
+  const minimized = new Set(tab.minimizedPaneIds);
+  const successor =
+    listPanes(sibling).find((pane) => !minimized.has(pane.id)) ??
+    listPanes(root).find((pane) => !minimized.has(pane.id)) ??
+    listPanes(sibling)[0]!;
+  const focusedPaneId = tab.focusedPaneId === paneId ? successor.id : tab.focusedPaneId;
   return withLayout(tab, root, focusedPaneId);
 }
 
@@ -284,6 +330,8 @@ export function unshareSplit(
   paneId: string,
   newId: () => string,
 ): { readonly tab: WorkspaceTab; readonly splitId: string } {
+  // The grid on screen is not the tree while panes are minimized, so dividers stay shared then.
+  if (tab.minimizedPaneIds?.length) return { tab, splitId };
   const split = findSplit(tab.root, splitId);
   const { first, second } = split ?? {};
   if (
@@ -342,7 +390,7 @@ export function resizeFocusedPane(
     const inner = deepest(node.first) ?? deepest(node.second);
     return inner ?? (node.direction === axis ? node : null);
   };
-  const found = deepest(tab.root);
+  const found = deepest(visibleRoot(tab));
   if (found === null) return tab;
   const unshared = unshareSplit(tab, found.id, paneId, newId);
   const split = findSplit(unshared.tab.root, unshared.splitId);
@@ -391,7 +439,7 @@ export function adjacentPane(
   paneId: string,
   direction: PaneDirection,
 ): string | null {
-  const rects = paneRects(tab.root);
+  const rects = paneRects(visibleRoot(tab));
   const from = rects.find((rect) => rect.paneId === paneId);
   if (!from) return null;
   let best: { paneId: string; shared: number } | null = null;
@@ -432,7 +480,7 @@ export function applyRouteTarget(
   const existing =
     key === null ? null : listPanes(tab.root).find((pane) => targetKey(pane.target) === key);
   if (existing) {
-    return updateTab(layout, tab.id, (current) => ({ ...current, focusedPaneId: existing.id }));
+    return updateTab(layout, tab.id, (current) => focusPane(current, existing.id));
   }
   return updateTab(layout, tab.id, (current) => setPaneTarget(current, focused.id, target));
 }
