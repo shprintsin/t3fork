@@ -3398,7 +3398,9 @@ export const validateWindowsPackagedPayload = Effect.fn(
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const fileLimit = input.fileLimit ?? WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT;
+  const fileLimit =
+    input.fileLimit ??
+    (Number(process.env.T3CODE_DESKTOP_WINDOWS_FILE_LIMIT) || WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT);
   const isFile = (filePath: string) =>
     fs.stat(filePath).pipe(
       Effect.map((stat) => stat.type === "File"),
