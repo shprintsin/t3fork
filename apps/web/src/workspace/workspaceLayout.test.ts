@@ -13,11 +13,16 @@ import {
   createLayout,
   createTab,
   cycleTab,
+  dropPane,
+  dropThread,
+  focusPane,
   listPanes,
   MAX_PANES_PER_TAB,
   resizeSplit,
   splitPane,
   swapPanes,
+  toggleZoom,
+  zoomedPane,
   type WorkspaceLayout,
   type WorkspaceTab,
 } from "./workspaceLayout";
@@ -87,6 +92,54 @@ describe("dragging panes", () => {
     expect(swapped.focusedPaneId).toBe(a);
     expect(adjacentPane(swapped, a, "left")).not.toBeNull();
     expect(swapPanes(tab, a, a)).toBe(tab);
+  });
+});
+
+describe("snapping", () => {
+  it("moves a dragged pane beside the edge it was dropped on", () => {
+    const { tab, a, b, d, newId } = grid();
+    const moved = dropPane(tab, d, a, "left", newId);
+    expect(paneIds(moved).toSorted()).toEqual(paneIds(tab).toSorted());
+    expect(adjacentPane(moved, a, "left")).toBe(d);
+    expect(adjacentPane(moved, b, "down")).toBeNull();
+    expect(moved.focusedPaneId).toBe(d);
+    expect(dropPane(tab, a, a, "right", newId)).toBe(tab);
+  });
+
+  it("opens a dropped thread beside the edge, in place at the center, or moves the pane showing it", () => {
+    const newId = ids();
+    const tab = createTab(newId, thread("a"));
+    const [a] = paneIds(tab);
+    const beside = dropThread(tab, thread("x"), a!, "down", newId);
+    expect(paneIds(beside)).toHaveLength(2);
+    expect(adjacentPane(beside, a!, "down")).toBe(beside.focusedPaneId);
+    const replaced = dropThread(beside, thread("y"), a!, "center", newId);
+    expect(listPanes(replaced.root)[0]?.target).toEqual(thread("y"));
+    expect(replaced.focusedPaneId).toBe(a);
+    const moved = dropThread(beside, thread("x"), a!, "up", newId);
+    expect(paneIds(moved)).toHaveLength(2);
+    expect(adjacentPane(moved, a!, "up")).toBe(beside.focusedPaneId);
+  });
+
+  it("opens a dropped thread in place when the tab is full", () => {
+    const { tab, b, newId } = grid();
+    const dropped = dropThread(tab, thread("x"), b, "right", newId);
+    expect(paneIds(dropped)).toEqual(paneIds(tab));
+    expect(listPanes(dropped.root).find((pane) => pane.id === b)?.target).toEqual(thread("x"));
+  });
+});
+
+describe("zoom", () => {
+  it("zooms the focused pane until focus or the layout changes", () => {
+    const { tab, a, b, newId } = grid();
+    const zoomed = toggleZoom(tab);
+    expect(zoomedPane(zoomed)).toBe(tab.focusedPaneId);
+    expect(zoomedPane(toggleZoom(zoomed))).toBeNull();
+    const refocused = focusPane(focusPane(zoomed, a), tab.focusedPaneId);
+    expect(zoomedPane(refocused)).toBeNull();
+    expect(zoomedPane(dropPane(zoomed, a, b, "center", newId))).toBeNull();
+    const single = createTab(newId);
+    expect(toggleZoom(single)).toBe(single);
   });
 });
 

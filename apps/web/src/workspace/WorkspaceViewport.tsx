@@ -31,7 +31,7 @@ export function WorkspaceViewport({
       element.style.setProperty("--workspace-controls-top", `${rect.top}px`);
       element.style.setProperty(
         "--workspace-controls-right",
-        `calc(${window.innerWidth - rect.right}px + 0.75rem)`,
+        `calc(${window.innerWidth - rect.right}px + 0.75rem + var(--pane-actions-width, 0px))`,
       );
     };
     update();

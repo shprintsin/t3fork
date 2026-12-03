@@ -487,6 +487,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "pane.splitRight": msg("Pane: Split Right"),
   "pane.splitDown": msg("Pane: Split Down"),
   "pane.close": msg("Pane: Close"),
+  "pane.zoom": msg("Pane: Maximize or Restore"),
   "pane.focusLeft": msg("Pane: Focus Left"),
   "pane.focusRight": msg("Pane: Focus Right"),
   "pane.focusUp": msg("Pane: Focus Up"),

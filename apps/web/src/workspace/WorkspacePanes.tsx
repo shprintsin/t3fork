@@ -1,5 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
 import { Outlet } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
+import { Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
 import {
   useRef,
   useState,
@@ -9,16 +11,22 @@ import {
 
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
+import { Button } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { SidebarInset } from "../components/ui/sidebar";
 import { useMediaQuery } from "../hooks/useMediaQuery";
+import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "../lib/utils";
+import { primaryServerKeybindingsAtom } from "../state/server";
+import { paneDropAt, setPaneDropHint, usePaneDropHint } from "./paneDrop";
 import { WorkspaceViewport } from "./WorkspaceViewport";
 import {
   activeTab,
   listPanes,
   paneRects,
   splitHandles,
+  zoomedPane,
+  type PaneDropZone,
   type PaneRect,
   type SplitHandle,
   type WorkspacePane,
@@ -112,54 +120,101 @@ function SplitHandleView({
   );
 }
 
-/** Drag a pane by its grip and drop it on another pane to trade places. */
-function PaneGrip({
-  paneId,
-  onDrag,
-}: {
-  paneId: string;
-  onDrag: (over: string | null, done: boolean) => void;
-}) {
-  const gt = useGT();
-  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
+const ZONE_BOX: Record<PaneDropZone, string> = {
+  left: "inset-y-0 left-0 w-1/2",
+  right: "inset-y-0 right-0 w-1/2",
+  up: "inset-x-0 top-0 h-1/2",
+  down: "inset-x-0 bottom-0 h-1/2",
+  center: "inset-0",
+};
+
+/** Where a dragged pane or sidebar thread would land, drawn over the pane under the pointer. */
+export function PaneDropOverlay({ paneId }: { paneId: string }) {
+  const hint = usePaneDropHint();
+  if (hint?.paneId !== paneId) return null;
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-1 z-[47]">
+      <div
+        className={cn(
+          "absolute border-2 border-primary bg-primary/15 transition-[inset,width,height] duration-100",
+          ZONE_BOX[hint.zone],
+        )}
+      />
+    </div>
+  );
+}
+
+const HEADER_DRAG_DISTANCE = 6;
+
+/** The whole header drags, title included; a press that never moves stays a click. */
+function startsHeaderDrag(target: EventTarget): boolean {
+  return (
+    target instanceof Element &&
+    target.closest("[data-chat-header]") !== null &&
+    target.closest(
+      "[data-workspace-titlebar-controls], [data-pane-actions], input, textarea, [contenteditable]",
+    ) === null
+  );
+}
+
+function startsHeaderZoom(target: EventTarget): boolean {
+  return startsHeaderDrag(target) && (target as Element).closest("button, a") === null;
+}
+
+/** The release that ends a drag must not also click the title it started on. */
+function swallowNextClick() {
+  const swallow = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
-    const paneAt = (move: PointerEvent) => {
-      const pane = document
-        .elementsFromPoint(move.clientX, move.clientY)
-        .find((element) => element instanceof HTMLElement && element.dataset.workspacePane)
-        ?.getAttribute("data-workspace-pane");
-      return pane && pane !== paneId ? pane : null;
-    };
-    onDrag(null, false);
-    const onMove = (move: PointerEvent) => onDrag(paneAt(move), false);
-    const onUp = (up: PointerEvent) => {
-      onDrag(up.type === "pointerup" ? paneAt(up) : null, true);
-      target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", onUp);
-      target.removeEventListener("pointercancel", onUp);
-    };
-    target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", onUp);
-    target.addEventListener("pointercancel", onUp);
   };
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+}
+
+function PaneActions({ paneId, zoomed }: { paneId: string; zoomed: boolean }) {
+  const gt = useGT();
+  const closePane = useWorkspaceLayoutStore((state) => state.closePane);
+  const toggleZoom = useWorkspaceLayoutStore((state) => state.toggleZoom);
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const closeShortcut = shortcutLabelForCommand(keybindings, "pane.close");
+  const zoomShortcut = shortcutLabelForCommand(keybindings, "pane.zoom");
+  const zoomLabel = zoomed ? gt`Restore pane` : gt`Maximize pane`;
+  const closeLabel = gt`Close pane`;
   return (
-    <SharedTooltipTrigger
-      label={gt`Drag to move pane`}
-      render={
-        <button
-          type="button"
-          aria-label={gt`Drag to move pane`}
-          className="absolute top-0 left-1/2 z-[46] flex h-2.5 w-16 -translate-x-1/2 cursor-grab touch-none items-start justify-center pt-1 opacity-0 transition-opacity group-hover/pane:opacity-100 focus-visible:opacity-100 active:cursor-grabbing [-webkit-app-region:no-drag]"
-          onPointerDown={onPointerDown}
-        >
-          <span className="h-1 w-10 rounded-full bg-muted-foreground/50 hover:bg-primary/80" />
-        </button>
-      }
-    />
+    <div
+      className="absolute top-0 right-0 z-[51] flex h-(--workspace-topbar-height) items-center gap-0.5 pr-1.5 [-webkit-app-region:no-drag]"
+      data-pane-actions
+    >
+      <SharedTooltipTrigger
+        label={zoomShortcut ? `${zoomLabel} (${zoomShortcut})` : zoomLabel}
+        side="bottom"
+        render={
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={zoomLabel}
+            data-pane-zoom
+            onClick={toggleZoom}
+          >
+            {zoomed ? <Minimize2Icon /> : <Maximize2Icon />}
+          </Button>
+        }
+      />
+      <SharedTooltipTrigger
+        label={closeShortcut ? `${closeLabel} (${closeShortcut})` : closeLabel}
+        side="bottom"
+        render={
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={closeLabel}
+            onClick={() => closePane(paneId)}
+          >
+            <XIcon />
+          </Button>
+        }
+      />
+    </div>
   );
 }
 
@@ -210,17 +265,56 @@ export function WorkspacePanes({
   const container = useRef<HTMLDivElement>(null);
   const tab = useWorkspaceLayoutStore(activeTab);
   const focusPane = useWorkspaceLayoutStore((state) => state.focusPane);
-  const swapPanes = useWorkspaceLayoutStore((state) => state.swapPanes);
-  const [drag, setDrag] = useState<{ paneId: string; over: string | null } | null>(null);
+  const dropPane = useWorkspaceLayoutStore((state) => state.dropPane);
+  const toggleZoom = useWorkspaceLayoutStore((state) => state.toggleZoom);
+  const [draggingPaneId, setDraggingPaneId] = useState<string | null>(null);
   const singleColumn = useMediaQuery("max-sm");
   const panes = listPanes(tab.root);
   const rects = new Map(paneRects(tab.root).map((rect) => [rect.paneId, rect]));
-  const handles = singleColumn ? [] : splitHandles(tab.root);
-  const showFocus = panes.length > 1 && !singleColumn;
+  const zoomed = singleColumn ? null : zoomedPane(tab);
+  const handles = singleColumn || zoomed !== null ? [] : splitHandles(tab.root);
+  const showFocus = panes.length > 1 && !singleColumn && zoomed === null;
+  const full = { x: 0, y: 0, width: 1, height: 1 };
+
+  /** A pane's header drags it like a window: drop it beside another pane's edge, or on it to swap. */
+  const onHeaderPointerDown = (paneId: string, event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || panes.length < 2 || !startsHeaderDrag(event.target)) return;
+    const origin = { x: event.clientX, y: event.clientY };
+    let dragging = false;
+    const onMove = (move: PointerEvent) => {
+      const point = { x: move.clientX, y: move.clientY };
+      if (!dragging) {
+        if (Math.hypot(point.x - origin.x, point.y - origin.y) < HEADER_DRAG_DISTANCE) return;
+        dragging = true;
+        setDraggingPaneId(paneId);
+      }
+      move.preventDefault();
+      setPaneDropHint(paneDropAt(point, paneId));
+    };
+    const finish = (end: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      if (!dragging) return;
+      swallowNextClick();
+      const drop =
+        end.type === "pointerup" ? paneDropAt({ x: end.clientX, y: end.clientY }, paneId) : null;
+      setPaneDropHint(null);
+      setDraggingPaneId(null);
+      if (drop) dropPane(paneId, drop.paneId, drop.zone);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  };
+
   return (
     <div
       ref={container}
-      className={cn("relative min-h-0 min-w-0 flex-1", drag && "cursor-grabbing select-none")}
+      className={cn(
+        "relative min-h-0 min-w-0 flex-1",
+        draggingPaneId !== null && "cursor-grabbing select-none",
+      )}
     >
       {/* A stable order, so moving a pane restyles it instead of moving its node and losing scroll. */}
       {panes
@@ -228,7 +322,8 @@ export function WorkspacePanes({
         .map((pane) => {
           const focused = pane.id === tab.focusedPaneId;
           if (singleColumn && !focused) return null;
-          const rect = singleColumn ? { x: 0, y: 0, width: 1, height: 1 } : rects.get(pane.id)!;
+          const hidden = zoomed !== null && zoomed !== pane.id;
+          const rect = singleColumn || zoomed === pane.id ? full : rects.get(pane.id)!;
           return (
             <WorkspaceViewport
               key={pane.id}
@@ -239,33 +334,30 @@ export function WorkspacePanes({
                 "group/pane absolute",
                 // Keeps this pane's fixed titlebar controls under the focused pane's sheets.
                 !focused && "isolate",
+                hidden && "invisible",
                 showFocus &&
                   focused &&
                   "after:pointer-events-none after:absolute after:inset-0 after:z-[45] after:ring-1 after:ring-primary/60 after:ring-inset after:content-['']",
-                drag?.paneId === pane.id && "opacity-60",
-                drag?.over === pane.id &&
-                  "before:pointer-events-none before:absolute before:inset-1 before:z-[47] before:rounded-lg before:bg-primary/10 before:ring-2 before:ring-primary before:content-['']",
+                draggingPaneId === pane.id && "opacity-50",
+                !singleColumn && "[--pane-actions-width:3.25rem]",
               )}
               style={rectStyle(rect)}
+              inert={hidden}
               // Pointer only: a remounting pane refocuses its own composer, which is not a choice.
               onPointerDownCapture={() => focusPane(pane.id)}
+              onPointerDown={(event) => onHeaderPointerDown(pane.id, event)}
+              onDoubleClick={(event) => {
+                if (!singleColumn && startsHeaderZoom(event.target)) toggleZoom();
+              }}
             >
-              {showFocus ? (
-                <PaneGrip
-                  paneId={pane.id}
-                  onDrag={(over, done) => {
-                    if (!done) return setDrag({ paneId: pane.id, over });
-                    setDrag(null);
-                    if (over !== null) swapPanes(pane.id, over);
-                  }}
-                />
-              ) : null}
+              {singleColumn ? null : <PaneActions paneId={pane.id} zoomed={zoomed === pane.id} />}
               <PaneContent
                 pane={pane}
                 focused={focused}
                 modalOpen={modalOpen}
                 routeShowsThread={routeShowsThread}
               />
+              <PaneDropOverlay paneId={pane.id} />
             </WorkspaceViewport>
           );
         })}

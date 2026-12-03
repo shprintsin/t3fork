@@ -9,7 +9,7 @@ import { retainThreadFindForRoute } from "../components/chat/threadFindStore";
 import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { WorkspaceFrame } from "../workspace/WorkspaceFrame";
-import { WorkspacePanes } from "../workspace/WorkspacePanes";
+import { PaneDropOverlay, WorkspacePanes } from "../workspace/WorkspacePanes";
 import { WorkspaceViewport } from "../workspace/WorkspaceViewport";
 import { useWorkspaceRouteSync } from "../workspace/useWorkspaceRouteSync";
 import { activeTab, listPanes } from "../workspace/workspaceLayout";
@@ -20,6 +20,7 @@ function ChatRouteLayout() {
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   useWorkspaceRouteSync(shownTarget, modalOpen);
   const split = useWorkspaceLayoutStore((state) => listPanes(activeTab(state).root).length > 1);
+  const soloPaneId = useWorkspaceLayoutStore((state) => activeTab(state).focusedPaneId);
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
@@ -29,7 +30,7 @@ function ChatRouteLayout() {
         {split ? (
           <WorkspacePanes modalOpen={modalOpen} routeShowsThread={shownTarget !== null} />
         ) : (
-          <WorkspaceViewport className="flex-1">
+          <WorkspaceViewport className="flex-1" data-workspace-pane={soloPaneId}>
             {shownTarget ? (
               <ThreadRouteView target={shownTarget} background={modalOpen} />
             ) : modalOpen ? (
@@ -37,6 +38,7 @@ function ChatRouteLayout() {
             ) : (
               <Outlet />
             )}
+            <PaneDropOverlay paneId={soloPaneId} />
           </WorkspaceViewport>
         )}
       </WorkspaceFrame>

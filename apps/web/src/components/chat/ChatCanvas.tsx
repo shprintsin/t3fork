@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
+import {
+  use,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+} from "react";
 import { useStore } from "zustand";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import type { ChatCanvasPreview } from "./chatCanvasLayout";
@@ -9,6 +16,7 @@ import {
 } from "./canvasStore";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { observeResize } from "../../lib/observeResize";
+import { SplitPaneContext } from "../../workspace/paneContext";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 function panelWidthTransitions(element: HTMLElement) {
@@ -150,6 +158,7 @@ export function ChatCanvas({
       stopObserving();
     };
   }, [store, composerOverlayElement, timelineElement, detailsCardTopInset, rightPanelOpen]);
+  const inSplitPane = use(SplitPaneContext);
   const detailsCardInlineOpen = useRightPanelStore((state) =>
     threadRef === null
       ? false
@@ -161,6 +170,7 @@ export function ChatCanvas({
     threadRef,
     preview,
     detailsCardInlineOpen,
+    inlineDetailsCard: !inSplitPane,
   });
   const context = {
     container: model.container,

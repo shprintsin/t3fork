@@ -91,6 +91,7 @@ import {
   Columns2Icon,
   Rows2Icon,
   SquareXIcon,
+  Maximize2Icon,
 } from "lucide-react";
 import { activeTab } from "../workspace/workspaceLayout";
 import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
@@ -1946,6 +1947,13 @@ function OpenCommandPaletteDialog(props: {
         const store = useWorkspaceLayoutStore.getState();
         store.closePane(activeTab(store).focusedPaneId);
       },
+    },
+    {
+      value: "action:pane-zoom",
+      title: gt`Maximize or restore pane`,
+      icon: <Maximize2Icon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pane.zoom",
+      run: () => useWorkspaceLayoutStore.getState().toggleZoom(),
     },
     {
       value: "action:tab-new",

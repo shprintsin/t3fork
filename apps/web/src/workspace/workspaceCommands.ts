@@ -28,6 +28,7 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
         const tab = tabs.find((current) => current.id === activeTabId);
         if (tab) closePane(tab.focusedPaneId);
       }),
+      "pane.zoom": run(() => store().toggleZoom()),
       "pane.focusLeft": focus("left"),
       "pane.focusRight": focus("right"),
       "pane.focusUp": focus("up"),

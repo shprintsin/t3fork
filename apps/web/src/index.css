@@ -2455,10 +2455,19 @@ code {
   transition: opacity 120ms ease-out;
 }
 
-[data-split-pane]:has([data-chat-header]:hover, [data-workspace-titlebar-controls]:hover)
+[data-split-pane]:has(
+    [data-chat-header]:hover,
+    [data-workspace-titlebar-controls]:hover,
+    [data-pane-actions]:hover
+  )
   [data-workspace-titlebar-controls],
 [data-split-pane] [data-workspace-titlebar-controls]:focus-within {
   opacity: 1;
+}
+
+/* A pane's header drags the pane, not the window; the tab strip stays the window's handle. */
+[data-split-pane][data-workspace-pane] [data-chat-header] {
+  -webkit-app-region: no-drag;
 }
 
 [data-split-pane] .chat-composer-lane {

@@ -7,6 +7,8 @@ const MIN_SPLIT_RATIO = 0.15;
 
 export type SplitDirection = "row" | "column";
 export type PaneDirection = "left" | "right" | "up" | "down";
+/** Where a dragged pane or thread lands on a pane: beside one of its edges, or in its place. */
+export type PaneDropZone = PaneDirection | "center";
 
 /** A pane shows one thread, or, with no target, whatever page the route shows while it has focus. */
 export interface WorkspacePane {
@@ -31,6 +33,8 @@ export interface WorkspaceTab {
   readonly id: string;
   readonly root: WorkspaceNode;
   readonly focusedPaneId: string;
+  /** Shown alone over the others while it has focus. */
+  readonly zoomedPaneId?: string;
 }
 
 export interface WorkspaceLayout {
@@ -105,6 +109,53 @@ function updateTab(
   };
 }
 
+/** A layout change ends the zoom, so a new or moved pane is never hidden behind it. */
+function withLayout(tab: WorkspaceTab, root: WorkspaceNode, focusedPaneId: string): WorkspaceTab {
+  return { id: tab.id, root, focusedPaneId };
+}
+
+/** The zoomed pane, while it still has focus and has others to cover. */
+export function zoomedPane(tab: WorkspaceTab): string | null {
+  const zoomed = tab.zoomedPaneId;
+  return zoomed !== undefined && zoomed === tab.focusedPaneId && tab.root.kind === "split"
+    ? zoomed
+    : null;
+}
+
+export function toggleZoom(tab: WorkspaceTab): WorkspaceTab {
+  if (zoomedPane(tab) !== null) return withLayout(tab, tab.root, tab.focusedPaneId);
+  if (tab.root.kind === "pane") return tab;
+  return { ...tab, zoomedPaneId: tab.focusedPaneId };
+}
+
+export function focusPane(tab: WorkspaceTab, paneId: string): WorkspaceTab {
+  if (tab.focusedPaneId === paneId || findPane(tab.root, paneId) === null) return tab;
+  return withLayout(tab, tab.root, paneId);
+}
+
+function placeBeside(
+  root: WorkspaceNode,
+  targetId: string,
+  pane: WorkspacePane,
+  side: PaneDirection,
+  newId: () => string,
+): WorkspaceNode | null {
+  const direction: SplitDirection = side === "left" || side === "right" ? "row" : "column";
+  const before = side === "left" || side === "up";
+  return mapNode(root, (node) =>
+    node.kind === "pane" && node.id === targetId
+      ? {
+          kind: "split",
+          id: newId(),
+          direction,
+          ratio: 0.5,
+          first: before ? pane : node,
+          second: before ? node : pane,
+        }
+      : node,
+  );
+}
+
 export function splitPane(
   tab: WorkspaceTab,
   paneId: string,
@@ -113,13 +164,54 @@ export function splitPane(
 ): WorkspaceTab {
   if (listPanes(tab.root).length >= MAX_PANES_PER_TAB) return tab;
   const added: WorkspacePane = { kind: "pane", id: newId(), target: null };
-  const root = mapNode(tab.root, (node) =>
-    node.kind === "pane" && node.id === paneId
-      ? { kind: "split", id: newId(), direction, ratio: 0.5, first: node, second: added }
-      : node,
-  );
+  const root = placeBeside(tab.root, paneId, added, direction === "row" ? "right" : "down", newId);
   if (root === null || root === tab.root) return tab;
-  return { ...tab, root, focusedPaneId: added.id };
+  return withLayout(tab, root, added.id);
+}
+
+/** Drops a pane on another: beside the edge it was dropped on, or trading places in the center. */
+export function dropPane(
+  tab: WorkspaceTab,
+  paneId: string,
+  targetId: string,
+  zone: PaneDropZone,
+  newId: () => string,
+): WorkspaceTab {
+  const pane = findPane(tab.root, paneId);
+  if (pane === null || paneId === targetId || findPane(tab.root, targetId) === null) return tab;
+  if (zone === "center") return swapPanes(tab, paneId, targetId);
+  const detached = mapNode(tab.root, (node) => (node === pane ? null : node));
+  if (detached === null) return tab;
+  const root = placeBeside(detached, targetId, pane, zone, newId);
+  return root === null ? tab : withLayout(tab, root, paneId);
+}
+
+/**
+ * Opens a thread dropped on a pane: in that pane for the center, else in a new pane beside the edge.
+ * A thread the tab already shows moves with its pane; a full tab opens it in the target pane.
+ */
+export function dropThread(
+  tab: WorkspaceTab,
+  target: ThreadRouteTarget,
+  targetId: string,
+  zone: PaneDropZone,
+  newId: () => string,
+): WorkspaceTab {
+  if (findPane(tab.root, targetId) === null) return tab;
+  const key = targetKey(target);
+  const shown = listPanes(tab.root).find((pane) => targetKey(pane.target) === key);
+  if (shown) {
+    return shown.id === targetId
+      ? focusPane(tab, targetId)
+      : dropPane(tab, shown.id, targetId, zone, newId);
+  }
+  if (zone === "center" || listPanes(tab.root).length >= MAX_PANES_PER_TAB) {
+    const root = setPaneTarget(tab, targetId, target).root;
+    return withLayout(tab, root, targetId);
+  }
+  const added: WorkspacePane = { kind: "pane", id: newId(), target };
+  const root = placeBeside(tab.root, targetId, added, zone, newId);
+  return root === null ? tab : withLayout(tab, root, added.id);
 }
 
 /** Removes a pane; null when it was the tab's last one. Focus moves to the pane that took its place. */
@@ -132,7 +224,7 @@ export function closePane(tab: WorkspaceTab, paneId: string): WorkspaceTab | nul
   const sibling = siblingOf(tab.root, paneId) ?? root;
   const focusedPaneId =
     tab.focusedPaneId === paneId ? listPanes(sibling)[0]!.id : tab.focusedPaneId;
-  return { ...tab, root, focusedPaneId };
+  return withLayout(tab, root, focusedPaneId);
 }
 
 function siblingOf(node: WorkspaceNode, paneId: string): WorkspaceNode | null {
@@ -159,7 +251,7 @@ export function swapPanes(tab: WorkspaceTab, paneId: string, otherId: string): W
   const other = findPane(tab.root, otherId);
   if (pane === null || other === null || pane === other) return tab;
   const root = mapNode(tab.root, (node) => (node === pane ? other : node === other ? pane : node));
-  return root === null ? tab : { ...tab, root, focusedPaneId: paneId };
+  return root === null ? tab : withLayout(tab, root, paneId);
 }
 
 export function resizeSplit(tab: WorkspaceTab, splitId: string, ratio: number): WorkspaceTab {

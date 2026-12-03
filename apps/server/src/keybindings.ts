@@ -126,6 +126,11 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
     alongside: { key: "mod+alt+shift+d", command: "pane.splitDown", when: "!terminalFocus" },
     rule: { key: "mod+alt+shift+arrowdown", command: "pane.splitDown", when: "!terminalFocus" },
   },
+  {
+    id: "pane.close:mod+shift+w",
+    alongside: { key: "mod+alt+w", command: "pane.close", when: "!terminalFocus" },
+    rule: { key: "mod+shift+w", command: "pane.close", when: "!terminalFocus" },
+  },
 ];
 
 function keybindingShortcutContext(rule: KeybindingRule): string | null {

@@ -16,12 +16,17 @@ import {
   createLayout,
   createTab,
   cycleTab,
+  dropPane,
+  dropThread,
+  focusPane,
   moveTab,
   resizeSplit,
   splitPane,
   swapPanes,
+  toggleZoom,
   updateActiveTab,
   type PaneDirection,
+  type PaneDropZone,
   type SplitDirection,
   type WorkspaceLayout,
   type WorkspaceNode,
@@ -37,6 +42,9 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   focusAdjacentPane: (direction: PaneDirection) => void;
   resizeSplit: (splitId: string, ratio: number) => void;
   swapPanes: (paneId: string, otherId: string) => void;
+  dropPane: (paneId: string, targetId: string, zone: PaneDropZone) => void;
+  dropThread: (target: ThreadRouteTarget, targetId: string, zone: PaneDropZone) => void;
+  toggleZoom: () => void;
   newTab: () => void;
   closeTab: (tabId: string) => void;
   activateTab: (tabId: string) => void;
@@ -73,7 +81,10 @@ function isLayout(value: unknown): value is WorkspaceLayout {
     layout.tabs.length > 0 &&
     layout.tabs.every(
       (tab) =>
-        typeof tab?.id === "string" && typeof tab.focusedPaneId === "string" && isNode(tab.root),
+        typeof tab?.id === "string" &&
+        typeof tab.focusedPaneId === "string" &&
+        (tab.zoomedPaneId === undefined || typeof tab.zoomedPaneId === "string") &&
+        isNode(tab.root),
     ) &&
     layout.tabs.some((tab) => tab.id === layout.activeTabId)
   );
@@ -99,20 +110,14 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       closePane: (paneId) =>
         set((state) => updateActiveTab(state, (tab) => closePane(tab, paneId), randomUUID)),
       focusPane: (paneId) =>
-        set((state) =>
-          updateActiveTab(
-            state,
-            (tab) => (tab.focusedPaneId === paneId ? tab : { ...tab, focusedPaneId: paneId }),
-            randomUUID,
-          ),
-        ),
+        set((state) => updateActiveTab(state, (tab) => focusPane(tab, paneId), randomUUID)),
       focusAdjacentPane: (direction) =>
         set((state) =>
           updateActiveTab(
             state,
             (tab) => {
               const paneId = adjacentPane(tab, tab.focusedPaneId, direction);
-              return paneId === null ? tab : { ...tab, focusedPaneId: paneId };
+              return paneId === null ? tab : focusPane(tab, paneId);
             },
             randomUUID,
           ),
@@ -125,6 +130,23 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
         set((state) =>
           updateActiveTab(state, (tab) => swapPanes(tab, paneId, otherId), randomUUID),
         ),
+      dropPane: (paneId, targetId, zone) =>
+        set((state) =>
+          updateActiveTab(
+            state,
+            (tab) => dropPane(tab, paneId, targetId, zone, randomUUID),
+            randomUUID,
+          ),
+        ),
+      dropThread: (target, targetId, zone) =>
+        set((state) =>
+          updateActiveTab(
+            state,
+            (tab) => dropThread(tab, target, targetId, zone, randomUUID),
+            randomUUID,
+          ),
+        ),
+      toggleZoom: () => set((state) => updateActiveTab(state, toggleZoom, randomUUID)),
       newTab: () => set((state) => addTab(state, createTab(randomUUID))),
       closeTab: (tabId) => set((state) => closeTab(state, tabId, randomUUID)),
       activateTab: (tabId) => set((state) => activateTab(state, tabId)),

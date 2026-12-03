@@ -1,6 +1,9 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
+import { paneDropAt, setPaneDropHint } from "../../workspace/paneDrop";
+import { useWorkspaceLayoutStore } from "../../workspace/workspaceLayoutStore";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 
 export const THREAD_CONTEXT_DROP_EVENT = "t3-thread-context-drop";
@@ -82,12 +85,15 @@ export function moveThreadContextDrag(
     target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
     overTarget = target;
   }
+  // Outside a composer, the thread opens in the pane it is dropped on, or beside it near an edge.
+  setPaneDropHint(target ? null : paneDropAt(point));
   setGhost({ x: point.x, y: point.y, ...label });
 }
 
 export function endThreadContextDrag() {
   overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
   overTarget = null;
+  setPaneDropHint(null);
   setGhost(null);
 }
 
@@ -96,7 +102,17 @@ export function dropThreadContext(
   threads: ReadonlyArray<ThreadContextDropRef>,
 ): boolean {
   const target = findDropTarget(point);
-  if (!target || threads.length === 0) return false;
+  const [first] = threads;
+  if (first === undefined) return false;
+  if (!target) {
+    const pane = paneDropAt(point);
+    if (!pane) return false;
+    const threadRef = scopeThreadRef(first.environmentId, first.threadId);
+    useWorkspaceLayoutStore
+      .getState()
+      .dropThread({ kind: "server", threadRef }, pane.paneId, pane.zone);
+    return true;
+  }
   target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
   return true;
 }
