@@ -64,6 +64,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
 const DESKTOP_APP_ID = process.env.T3CODE_DESKTOP_APP_ID?.trim() || "com.t3tools.t3code";
+// The per-user installer names its folder after this, so a side-by-side build needs its own.
+const DESKTOP_PACKAGE_NAME = process.env.T3CODE_DESKTOP_PACKAGE_NAME?.trim() || "t3code";
+const WINDOWS_FILE_LIMIT_OVERRIDE =
+  Number(process.env.T3CODE_DESKTOP_WINDOWS_FILE_LIMIT) || undefined;
 const APPLE_TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/u;
 
 const BuildPlatform = Schema.Literals(["mac", "linux", "win"]);
@@ -3399,8 +3403,7 @@ export const validateWindowsPackagedPayload = Effect.fn(
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const fileLimit =
-    input.fileLimit ??
-    (Number(process.env.T3CODE_DESKTOP_WINDOWS_FILE_LIMIT) || WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT);
+    input.fileLimit ?? WINDOWS_FILE_LIMIT_OVERRIDE ?? WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT;
   const isFile = (filePath: string) =>
     fs.stat(filePath).pipe(
       Effect.map((stat) => stat.type === "File"),
@@ -3977,8 +3980,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       ? path.join(stageAppDir, WINDOWS_SERVER_RESOURCE_SOURCE_DIR, WINDOWS_SERVER_ASAR_RESOURCE)
       : undefined;
   const stagePackageJson: StagePackageJson = {
-    // The per-user installer names its folder after this, so a side-by-side build needs its own.
-    name: process.env.T3CODE_DESKTOP_PACKAGE_NAME?.trim() || "t3code",
+    name: DESKTOP_PACKAGE_NAME,
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,
