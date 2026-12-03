@@ -2,7 +2,8 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 import type { ThreadRouteTarget } from "../threadRoutes";
 
-export const MAX_PANES_PER_TAB = 4;
+/** Every pane renders a live thread, so a tab caps how many it keeps mounted. */
+export const MAX_PANES_PER_TAB = 12;
 const MIN_SPLIT_RATIO = 0.15;
 
 export type SplitDirection = "row" | "column";

@@ -55,9 +55,14 @@ function grid() {
 }
 
 describe("panes", () => {
-  it("splits up to the pane limit, focusing the new pane", () => {
-    const { tab, newId } = grid();
-    expect(listPanes(tab.root)).toHaveLength(MAX_PANES_PER_TAB);
+  it("splits any pane again, up to the pane limit", () => {
+    let { tab, newId } = grid();
+    expect(listPanes(tab.root)).toHaveLength(4);
+    while (listPanes(tab.root).length < MAX_PANES_PER_TAB) {
+      const before = tab.focusedPaneId;
+      tab = splitPane(tab, before, "row", newId);
+      expect(tab.focusedPaneId).not.toBe(before);
+    }
     expect(splitPane(tab, tab.focusedPaneId, "row", newId)).toBe(tab);
   });
 
@@ -125,7 +130,11 @@ describe("snapping", () => {
   });
 
   it("opens a dropped thread in place when the tab is full", () => {
-    const { tab, b, newId } = grid();
+    const { b, newId, ...start } = grid();
+    let tab = start.tab;
+    while (listPanes(tab.root).length < MAX_PANES_PER_TAB) {
+      tab = splitPane(tab, tab.focusedPaneId, "row", newId);
+    }
     const dropped = dropThread(tab, thread("x"), b, "right", newId);
     expect(paneIds(dropped)).toEqual(paneIds(tab));
     expect(listPanes(dropped.root).find((pane) => pane.id === b)?.target).toEqual(thread("x"));

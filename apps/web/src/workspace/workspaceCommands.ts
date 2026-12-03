@@ -3,6 +3,7 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { type CommandHandler, registerCommands } from "../shortcuts/dispatcher";
+import { installTabSwipe } from "./tabSwipe";
 import type { PaneDirection, SplitDirection } from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 
@@ -20,7 +21,12 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
   const split = (direction: SplitDirection) => run(() => store().splitFocusedPane(direction));
   const focus = (direction: PaneDirection) => run(() => store().focusAdjacentPane(direction));
   const resize = (direction: PaneDirection) => run(() => store().resizeFocusedPane(direction));
-  return registerCommands(
+  const when = () =>
+    router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
+    !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
+    !isCommandPaletteOpen();
+  const removeSwipe = installTabSwipe((step) => store().cycleTab(step), when);
+  const removeCommands = registerCommands(
     {
       "pane.splitRight": split("row"),
       "pane.splitDown": split("column"),
@@ -42,11 +48,10 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
       "tab.next": run(() => store().cycleTab(1)),
       "tab.previous": run(() => store().cycleTab(-1)),
     },
-    {
-      when: () =>
-        router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
-        !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
-        !isCommandPaletteOpen(),
-    },
+    { when },
   );
+  return () => {
+    removeSwipe();
+    removeCommands();
+  };
 }
