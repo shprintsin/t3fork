@@ -1,0 +1,46 @@
+import type { AnyRouter } from "@tanstack/react-router";
+
+import { isCommandPaletteOpen } from "../commandPaletteBus";
+import { isAppModalPage } from "../components/sidebar/mainAppLocation";
+import { type CommandHandler, registerCommands } from "../shortcuts/dispatcher";
+import type { PaneDirection, SplitDirection } from "./workspaceLayout";
+import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
+
+const CHAT_ROUTE_ID = "/_chat";
+
+export function installWorkspaceCommands(router: AnyRouter): () => void {
+  const store = useWorkspaceLayoutStore.getState;
+  const run =
+    (action: () => void): CommandHandler =>
+    (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      action();
+    };
+  const split = (direction: SplitDirection) => run(() => store().splitFocusedPane(direction));
+  const focus = (direction: PaneDirection) => run(() => store().focusAdjacentPane(direction));
+  return registerCommands(
+    {
+      "pane.splitRight": split("row"),
+      "pane.splitDown": split("column"),
+      "pane.close": run(() => {
+        const { tabs, activeTabId, closePane } = store();
+        const tab = tabs.find((current) => current.id === activeTabId);
+        if (tab) closePane(tab.focusedPaneId);
+      }),
+      "pane.focusLeft": focus("left"),
+      "pane.focusRight": focus("right"),
+      "pane.focusUp": focus("up"),
+      "pane.focusDown": focus("down"),
+      "tab.new": run(() => store().newTab()),
+      "tab.next": run(() => store().cycleTab(1)),
+      "tab.previous": run(() => store().cycleTab(-1)),
+    },
+    {
+      when: () =>
+        router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
+        !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
+        !isCommandPaletteOpen(),
+    },
+  );
+}

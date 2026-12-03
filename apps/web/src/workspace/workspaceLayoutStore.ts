@@ -1,0 +1,141 @@
+import { ScopedThreadRef } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+
+import { resolveStorage } from "../lib/storage";
+import { randomUUID } from "../lib/utils";
+import type { ThreadRouteTarget } from "../threadRoutes";
+import {
+  activateTab,
+  addTab,
+  adjacentPane,
+  applyRouteTarget,
+  closePane,
+  closeTab,
+  createLayout,
+  createTab,
+  cycleTab,
+  moveTab,
+  resizeSplit,
+  splitPane,
+  updateActiveTab,
+  type PaneDirection,
+  type SplitDirection,
+  type WorkspaceLayout,
+  type WorkspaceNode,
+} from "./workspaceLayout";
+
+interface WorkspaceLayoutStoreState extends WorkspaceLayout {
+  /** The route target last applied, so only a real navigation moves a thread into a pane. */
+  routeKey: string | null;
+  syncRoute: (routeKey: string | null, target: ThreadRouteTarget | null) => void;
+  splitFocusedPane: (direction: SplitDirection) => void;
+  closePane: (paneId: string) => void;
+  focusPane: (paneId: string) => void;
+  focusAdjacentPane: (direction: PaneDirection) => void;
+  resizeSplit: (splitId: string, ratio: number) => void;
+  newTab: () => void;
+  closeTab: (tabId: string) => void;
+  activateTab: (tabId: string) => void;
+  cycleTab: (step: 1 | -1) => void;
+  moveTab: (tabId: string, toIndex: number) => void;
+}
+
+const isThreadRef = Schema.is(ScopedThreadRef);
+
+function isTarget(value: unknown): value is ThreadRouteTarget | null {
+  if (value === null) return true;
+  const target = value as ThreadRouteTarget | undefined;
+  if (target?.kind === "server") return isThreadRef(target.threadRef);
+  return target?.kind === "draft" && typeof target.draftId === "string";
+}
+
+function isNode(value: unknown): value is WorkspaceNode {
+  const node = value as WorkspaceNode | undefined;
+  if (!node || typeof node.id !== "string") return false;
+  if (node.kind === "pane") return isTarget(node.target);
+  return (
+    node.kind === "split" &&
+    (node.direction === "row" || node.direction === "column") &&
+    typeof node.ratio === "number" &&
+    isNode(node.first) &&
+    isNode(node.second)
+  );
+}
+
+function isLayout(value: unknown): value is WorkspaceLayout {
+  const layout = value as WorkspaceLayout | undefined;
+  return (
+    Array.isArray(layout?.tabs) &&
+    layout.tabs.length > 0 &&
+    layout.tabs.every(
+      (tab) =>
+        typeof tab?.id === "string" && typeof tab.focusedPaneId === "string" && isNode(tab.root),
+    ) &&
+    layout.tabs.some((tab) => tab.id === layout.activeTabId)
+  );
+}
+
+export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
+  persist(
+    (set) => ({
+      ...createLayout(randomUUID),
+      routeKey: null,
+      syncRoute: (routeKey, target) =>
+        set((state) =>
+          state.routeKey === routeKey ? state : { routeKey, ...applyRouteTarget(state, target) },
+        ),
+      splitFocusedPane: (direction) =>
+        set((state) =>
+          updateActiveTab(
+            state,
+            (tab) => splitPane(tab, tab.focusedPaneId, direction, randomUUID),
+            randomUUID,
+          ),
+        ),
+      closePane: (paneId) =>
+        set((state) => updateActiveTab(state, (tab) => closePane(tab, paneId), randomUUID)),
+      focusPane: (paneId) =>
+        set((state) =>
+          updateActiveTab(
+            state,
+            (tab) => (tab.focusedPaneId === paneId ? tab : { ...tab, focusedPaneId: paneId }),
+            randomUUID,
+          ),
+        ),
+      focusAdjacentPane: (direction) =>
+        set((state) =>
+          updateActiveTab(
+            state,
+            (tab) => {
+              const paneId = adjacentPane(tab, tab.focusedPaneId, direction);
+              return paneId === null ? tab : { ...tab, focusedPaneId: paneId };
+            },
+            randomUUID,
+          ),
+        ),
+      resizeSplit: (splitId, ratio) =>
+        set((state) =>
+          updateActiveTab(state, (tab) => resizeSplit(tab, splitId, ratio), randomUUID),
+        ),
+      newTab: () => set((state) => addTab(state, createTab(randomUUID))),
+      closeTab: (tabId) => set((state) => closeTab(state, tabId, randomUUID)),
+      activateTab: (tabId) => set((state) => activateTab(state, tabId)),
+      cycleTab: (step) => set((state) => cycleTab(state, step)),
+      moveTab: (tabId, toIndex) => set((state) => moveTab(state, tabId, toIndex)),
+    }),
+    {
+      name: "t3fork:workspace-layout:v1",
+      storage: createJSONStorage(() =>
+        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
+      ),
+      version: 1,
+      partialize: ({ tabs, activeTabId }) => ({ tabs, activeTabId }),
+      merge: (persisted, current) =>
+        isLayout(persisted)
+          ? { ...current, tabs: persisted.tabs, activeTabId: persisted.activeTabId }
+          : current,
+    },
+  ),
+);

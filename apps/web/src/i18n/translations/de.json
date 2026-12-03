@@ -22318,5 +22318,22 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "fa7aa8b51fd72cf0": "Split pane right",
+  "e5557e536da7dff4": "Split pane down",
+  "c662b3cfe97094fa": "Close pane",
+  "d3525873a1d4f72a": "New tab",
+  "f3e66e748f0cc447": "Empty pane",
+  "5fa10485c5271842": "Pick a thread in the sidebar to show it here.",
+  "cd04c4ccb9803931": "Tabs",
+  "e46793481487d3cf": "Pane: Split Right",
+  "d76ba031df1b96e9": "Pane: Split Down",
+  "a7cc9328951c365f": "Pane: Close",
+  "87319ac0c8a29b25": "Pane: Focus Left",
+  "3d4b832a4fe7674f": "Pane: Focus Right",
+  "dd5cad97dc62b9a6": "Pane: Focus Up",
+  "0e4c8f881f40079a": "Pane: Focus Down",
+  "b7ac2e87e98813b2": "Tab: New",
+  "037b1d10e1b74151": "Tab: Next",
+  "ea8a0639c6436af8": "Tab: Previous"
 }

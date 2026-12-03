@@ -87,7 +87,13 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
+  AppWindowIcon,
+  Columns2Icon,
+  Rows2Icon,
+  SquareXIcon,
 } from "lucide-react";
+import { activeTab } from "../workspace/workspaceLayout";
+import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
@@ -1912,6 +1918,52 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: direction === 1 ? "workspace.focusNext" : "workspace.focusPrevious",
       run: async () => {
         queueWorkspaceFocusFromPalette(direction);
+      },
+    });
+  }
+
+  for (const item of [
+    {
+      value: "action:pane-split-right",
+      title: gt`Split pane right`,
+      icon: <Columns2Icon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pane.splitRight",
+      run: () => useWorkspaceLayoutStore.getState().splitFocusedPane("row"),
+    },
+    {
+      value: "action:pane-split-down",
+      title: gt`Split pane down`,
+      icon: <Rows2Icon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pane.splitDown",
+      run: () => useWorkspaceLayoutStore.getState().splitFocusedPane("column"),
+    },
+    {
+      value: "action:pane-close",
+      title: gt`Close pane`,
+      icon: <SquareXIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pane.close",
+      run: () => {
+        const store = useWorkspaceLayoutStore.getState();
+        store.closePane(activeTab(store).focusedPaneId);
+      },
+    },
+    {
+      value: "action:tab-new",
+      title: gt`New tab`,
+      icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "tab.new",
+      run: () => useWorkspaceLayoutStore.getState().newTab(),
+    },
+  ] as const) {
+    actionItems.push({
+      kind: "action",
+      value: item.value,
+      title: item.title,
+      searchTerms: [item.title, "pane", "split", "tab", "layout"],
+      icon: item.icon,
+      shortcutCommand: item.shortcutCommand,
+      run: async () => {
+        item.run();
       },
     });
   }
