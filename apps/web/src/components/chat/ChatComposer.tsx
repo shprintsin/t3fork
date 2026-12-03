@@ -263,7 +263,7 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 import { m as resolveMessage } from "../../i18n/messages";
-import { BuildingIcon, EllipsisIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { assistantCitationNavigation } from "../../lib/assistantCitationNavigation";
@@ -1188,7 +1188,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !isMobileViewport &&
     (settings.compactComposer === "always" ||
       (settings.compactComposer === "split" && inSplitPane));
-  const [composerControlsExpanded, setComposerControlsExpanded] = useState(false);
   const isComposerCollapsedMobile =
     isMobileViewport &&
     !forceExpandedOnMobile &&
@@ -3638,7 +3637,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
       },
       toggleModelPicker: () => {
-        if (compactComposer) flushSync(() => setComposerControlsExpanded(true));
         if (isComposerModelPickerOpen) {
           setIsComposerModelPickerOpen(false);
         } else {
@@ -3650,10 +3648,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           window.cancelAnimationFrame(composerBlurFrameRef.current);
           composerBlurFrameRef.current = null;
         }
-        flushSync(() => {
-          setIsComposerFocused(true);
-          if (compactComposer) setComposerControlsExpanded(true);
-        });
+        flushSync(() => setIsComposerFocused(true));
         const shell = composerFormRef.current?.closest('[data-slot="composer-shell"]');
         const trigger = Array.from(
           shell?.querySelectorAll<HTMLButtonElement>(
@@ -3893,10 +3888,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       />
     ) : null;
   const compactComposerCollapsed =
-    compactComposer &&
-    !composerControlsExpanded &&
-    pendingUserInputs.length === 0 &&
-    speechInput.state.phase === "idle";
+    compactComposer && pendingUserInputs.length === 0 && speechInput.state.phase === "idle";
   const composerAttachButton = showComposerAttachAction ? (
     <ComposerAttachButton
       onOpenPicker={() => composerAttachInputRef.current?.click()}
@@ -4359,24 +4351,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
-                  {compactComposer ? (
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost-muted"
-                      className="shrink-0"
-                      aria-label={
-                        composerControlsExpanded
-                          ? gt`Hide composer controls`
-                          : gt`Show composer controls`
-                      }
-                      aria-expanded={composerControlsExpanded}
-                      onPointerDown={(event) => event.preventDefault()}
-                      onClick={() => setComposerControlsExpanded((expanded) => !expanded)}
-                    >
-                      <EllipsisIcon />
-                    </Button>
-                  ) : null}
                   <ComposerFooterPrimaryActions
                     // Stop state belongs to one thread; the composer stays mounted across threads.
                     key={`${environmentId}:${activeThreadId ?? "new"}`}

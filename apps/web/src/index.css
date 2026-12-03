@@ -2506,8 +2506,8 @@ code {
   min-height: calc(1lh + 0.5rem);
 }
 
-/* Compact composer: the prompt and the send button share one row; the menu button brings back
-   the full footer. Other surface rows (attachments, dictation) keep their own line. */
+/* Compact composer: the prompt and every footer control share one row. Other surface rows
+   (attachments, dictation) keep their own line. */
 [data-compact-composer="collapsed"] {
   display: flex;
   flex-wrap: wrap;
@@ -2528,11 +2528,6 @@ code {
 [data-compact-composer="collapsed"] > [data-chat-composer-footer] {
   flex: none;
   padding: 0.125rem 0.25rem 0.125rem 0;
-}
-
-[data-compact-composer="collapsed"]
-  :is([data-chat-composer-footer-controls], [data-composer-attach], [data-composer-speech-start]) {
-  display: none;
 }
 
 [data-compact-composer="collapsed"] .composer-tiptap {
