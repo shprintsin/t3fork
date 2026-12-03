@@ -8,6 +8,7 @@ import { randomUUID } from "../lib/utils";
 import type { ThreadRouteTarget } from "../threadRoutes";
 import {
   activateTab,
+  activeTab,
   addTab,
   adjacentPane,
   adoptThread,
@@ -197,3 +198,8 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
     },
   ),
 );
+
+/** Whether the active tab shows more than one pane, so the number keys pick panes. */
+export function isSplitViewActive(): boolean {
+  return activeTab(useWorkspaceLayoutStore.getState()).root.kind === "split";
+}

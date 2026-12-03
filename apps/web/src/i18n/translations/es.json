@@ -17011,6 +17011,7 @@
   "e18fd44f484b3828": "Vista previa: enfocar URL",
   "12d674360d35e41c": "Vista previa: buscar en la página",
   "1ff0e38c0910f5b9": ["Hilo: saltar: ", ["n"]],
+  "55fdac4cb97b0a3c": ["Panel: Enfocar panel ", ["n"]],
   "e4578896f73e2944": ["Selector de modelos: saltar: ", ["n"]],
   "c173c8bbc749f2b9": ["Ejecutar script: ", ["name"]],
   "1e7d2b8d44b85e9a": "Buscar atajos de teclado",
@@ -21047,6 +21048,8 @@
       "v": "v"
     }
   ],
+  "7404647b96bab07a": ["Uso de ", ["account"]],
+  "8255451194795cb6": "Abrir uso",
   "bd552766bcbbe3b3": "App de escritorio",
   "d34613bf880c6c24": "Nada que actualizar",
   "9f1635a2f4fa4dad": [
@@ -22275,8 +22278,6 @@
   "ea8f4df51cc9ddf7": "Pane: Move Divider Up",
   "f9c30e3b1f89ef27": "Pane: Move Divider Down",
   "3ff3d71024e18f1a": "font size bigger smaller readable messages split panes dense",
-  "cdc10e76b59d2b90": "Hide composer controls",
-  "2d7bec05aad87604": "Show composer controls",
   "cead51a395655789": "Off",
   "028755c612010a15": "In split panes",
   "cbf8c43542ee9bdf": "Always",

@@ -16817,6 +16817,7 @@
   "e18fd44f484b3828": "Preview: Focus URL",
   "12d674360d35e41c": "Preview: Find on Page",
   "1ff0e38c0910f5b9": ["Thread: Jump: ", ["n"]],
+  "55fdac4cb97b0a3c": ["Pane: Focus Pane ", ["n"]],
   "e4578896f73e2944": ["Model Picker: Jump: ", ["n"]],
   "c173c8bbc749f2b9": ["Run Script: ", ["name"]],
   "1e7d2b8d44b85e9a": "Search keybindings",
@@ -20788,6 +20789,8 @@
       "v": "v"
     }
   ],
+  "7404647b96bab07a": ["Usage of ", ["account"]],
+  "8255451194795cb6": "Open usage",
   "bd552766bcbbe3b3": "Desktop app",
   "d34613bf880c6c24": "Nothing to update",
   "9f1635a2f4fa4dad": [
@@ -21985,8 +21988,6 @@
   "ea8f4df51cc9ddf7": "Pane: Move Divider Up",
   "f9c30e3b1f89ef27": "Pane: Move Divider Down",
   "3ff3d71024e18f1a": "font size bigger smaller readable messages split panes dense",
-  "cdc10e76b59d2b90": "Hide composer controls",
-  "2d7bec05aad87604": "Show composer controls",
   "cead51a395655789": "Off",
   "028755c612010a15": "In split panes",
   "cbf8c43542ee9bdf": "Always",

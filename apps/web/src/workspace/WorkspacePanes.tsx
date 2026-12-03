@@ -15,6 +15,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
+import { usePaneJumpHintsVisible } from "../components/Sidebar.logic";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { Button } from "../components/ui/button";
@@ -349,6 +350,8 @@ export function WorkspacePanes({
   const zoomed = singleColumn ? null : zoomedPane(tab);
   const handles = singleColumn || zoomed !== null ? [] : splitHandles(tab.root);
   const showFocus = panes.length > 1 && !singleColumn && zoomed === null;
+  const showNumbers =
+    usePaneJumpHintsVisible(useAtomValue(primaryServerKeybindingsAtom)) && panes.length > 1;
   const full = { x: 0, y: 0, width: 1, height: 1 };
 
   /** A pane's header drags it like a window: drop it beside another pane's edge, or on it to swap. */
@@ -430,6 +433,11 @@ export function WorkspacePanes({
               }}
             >
               {singleColumn ? null : <PaneActions pane={pane} zoomed={zoomed === pane.id} />}
+              {showNumbers && !hidden && panes.indexOf(pane) < 9 ? (
+                <span className="pointer-events-none absolute top-1.5 left-1.5 z-50 bg-primary px-1 text-2xs leading-4 font-medium text-primary-foreground tabular-nums">
+                  {panes.indexOf(pane) + 1}
+                </span>
+              ) : null}
               <PaneContent
                 pane={pane}
                 focused={focused}

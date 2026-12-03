@@ -20,6 +20,19 @@ export const THREAD_JUMP_KEYBINDING_COMMANDS = [
 ] as const;
 export type ThreadJumpKeybindingCommand = (typeof THREAD_JUMP_KEYBINDING_COMMANDS)[number];
 
+export const PANE_FOCUS_KEYBINDING_COMMANDS = [
+  "pane.focus.1",
+  "pane.focus.2",
+  "pane.focus.3",
+  "pane.focus.4",
+  "pane.focus.5",
+  "pane.focus.6",
+  "pane.focus.7",
+  "pane.focus.8",
+  "pane.focus.9",
+] as const;
+export type PaneFocusKeybindingCommand = (typeof PANE_FOCUS_KEYBINDING_COMMANDS)[number];
+
 export const MODEL_PICKER_JUMP_KEYBINDING_COMMANDS = [
   "modelPicker.jump.1",
   "modelPicker.jump.2",
@@ -46,6 +59,7 @@ const THREAD_KEYBINDING_COMMANDS = [
   "thread.regenerateTitle",
   "thread.undo",
   ...THREAD_JUMP_KEYBINDING_COMMANDS,
+  ...PANE_FOCUS_KEYBINDING_COMMANDS,
 ] as const;
 
 const MODEL_PICKER_KEYBINDING_COMMANDS = [

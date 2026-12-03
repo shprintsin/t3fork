@@ -16221,6 +16221,7 @@
   "e18fd44f484b3828": "プレビュー: URL にフォーカス",
   "12d674360d35e41c": "プレビュー: ページ内を検索",
   "1ff0e38c0910f5b9": ["スレッド: ジャンプ: ", ["n"]],
+  "55fdac4cb97b0a3c": ["ペイン: ペイン ", ["n"], " にフォーカス"],
   "e4578896f73e2944": ["モデルピッカー: ジャンプ: ", ["n"]],
   "c173c8bbc749f2b9": ["スクリプトを実行: ", ["name"]],
   "1e7d2b8d44b85e9a": "キーボードショートカットを検索",
@@ -20184,6 +20185,8 @@
     },
     " の変更内容"
   ],
+  "7404647b96bab07a": [["account"], " の使用状況"],
+  "8255451194795cb6": "使用状況を開く",
   "bd552766bcbbe3b3": "デスクトップアプリ",
   "d34613bf880c6c24": "更新する項目はありません",
   "9f1635a2f4fa4dad": [
@@ -21322,8 +21325,6 @@
   "ea8f4df51cc9ddf7": "Pane: Move Divider Up",
   "f9c30e3b1f89ef27": "Pane: Move Divider Down",
   "3ff3d71024e18f1a": "font size bigger smaller readable messages split panes dense",
-  "cdc10e76b59d2b90": "Hide composer controls",
-  "2d7bec05aad87604": "Show composer controls",
   "cead51a395655789": "Off",
   "028755c612010a15": "In split panes",
   "cbf8c43542ee9bdf": "Always",

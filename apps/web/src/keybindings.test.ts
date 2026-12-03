@@ -9,6 +9,7 @@ import {
   type KeybindingCommand,
   type KeybindingShortcut,
   type KeybindingWhenNode,
+  PANE_FOCUS_KEYBINDING_COMMANDS,
   type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import {
@@ -1174,6 +1175,43 @@ describe("Usage shortcuts", () => {
       resolveShortcutCommand(shortcut, DEFAULT_RESOLVED_KEYBINDINGS, {
         platform: "Linux",
       }),
+    );
+  });
+});
+
+describe("pane number keys", () => {
+  const ctrl1 = event({ key: "1", code: "Digit1", ctrlKey: true });
+  const desktop = (splitView: boolean) => ({
+    platform: "Linux",
+    context: { isDesktop: true, splitView },
+  });
+
+  it("pick a pane in a split view and a sidebar thread otherwise", () => {
+    assert.strictEqual(
+      resolveShortcutCommand(ctrl1, DEFAULT_RESOLVED_KEYBINDINGS, desktop(true)),
+      "pane.focus.1",
+    );
+    assert.strictEqual(
+      resolveShortcutCommand(ctrl1, DEFAULT_RESOLVED_KEYBINDINGS, desktop(false)),
+      "thread.jump.1",
+    );
+  });
+
+  it("show pane numbers instead of thread hints while Ctrl is held in a split view", () => {
+    const ctrlHeld = { metaKey: false, ctrlKey: true, altKey: false, shiftKey: false };
+    assert.isTrue(
+      shouldShowThreadJumpHintsForModifiers(
+        ctrlHeld,
+        DEFAULT_RESOLVED_KEYBINDINGS,
+        desktop(true),
+        PANE_FOCUS_KEYBINDING_COMMANDS,
+      ),
+    );
+    assert.isFalse(
+      shouldShowThreadJumpHintsForModifiers(ctrlHeld, DEFAULT_RESOLVED_KEYBINDINGS, desktop(true)),
+    );
+    assert.isTrue(
+      shouldShowThreadJumpHintsForModifiers(ctrlHeld, DEFAULT_RESOLVED_KEYBINDINGS, desktop(false)),
     );
   });
 });
