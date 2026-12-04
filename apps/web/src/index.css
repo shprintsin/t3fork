@@ -2534,16 +2534,14 @@ code {
   min-height: calc(1lh + 0.5rem);
 }
 
-/* The model picker keeps only its provider icon here; its menu still names the model. */
+/* Small, truncated model name so the picker fits on the prompt's row. */
 [data-compact-composer="collapsed"] [data-chat-provider-model-picker] {
   min-width: 0;
+  max-width: 9rem;
 }
 
-[data-compact-composer="collapsed"]
-  [data-chat-provider-model-picker]
-  > span
-  > :not([data-chat-provider-model-picker-icon]) {
-  display: none;
+[data-compact-composer="collapsed"] [data-chat-provider-model-picker-label] {
+  font-size: var(--text-2xs);
 }
 
 /* HTML preview width setting. ChatCanvas measures this and never lays a
