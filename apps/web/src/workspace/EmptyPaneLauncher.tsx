@@ -68,7 +68,7 @@ export function EmptyPaneLauncher() {
 
   return (
     <SidebarInset className="h-full overflow-y-auto scrollbar-gutter-both">
-      <div className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-10">
+      <div className="m-auto flex w-full max-w-md flex-col gap-6 px-4 py-10">
         {openProjects.length > 0 ? (
           <LauncherSection title={<T>New thread in</T>}>
             {openProjects.map((project) => (
