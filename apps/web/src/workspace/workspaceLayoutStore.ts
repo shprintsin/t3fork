@@ -27,6 +27,7 @@ import {
   resizeSplit,
   splitPane,
   swapPanes,
+  togglePanePin,
   toggleZoom,
   unshareSplit,
   visibleRoot,
@@ -56,6 +57,7 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   dropThread: (target: ThreadRouteTarget, targetId: string, zone: PaneDropZone) => void;
   toggleZoom: () => void;
   minimizePane: (paneId: string) => void;
+  togglePanePin: (paneId: string) => void;
   newTab: () => void;
   closeTab: (tabId: string) => void;
   activateTab: (tabId: string) => void;
@@ -86,6 +88,13 @@ function isNode(value: unknown): value is WorkspaceNode {
   );
 }
 
+function isPaneIdList(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value) && value.every((paneId: unknown) => typeof paneId === "string"))
+  );
+}
+
 function isLayout(value: unknown): value is WorkspaceLayout {
   const layout = value as WorkspaceLayout | undefined;
   return (
@@ -96,9 +105,8 @@ function isLayout(value: unknown): value is WorkspaceLayout {
         typeof tab?.id === "string" &&
         typeof tab.focusedPaneId === "string" &&
         (tab.zoomedPaneId === undefined || typeof tab.zoomedPaneId === "string") &&
-        (tab.minimizedPaneIds === undefined ||
-          (Array.isArray(tab.minimizedPaneIds) &&
-            tab.minimizedPaneIds.every((paneId: unknown) => typeof paneId === "string"))) &&
+        isPaneIdList(tab.minimizedPaneIds) &&
+        isPaneIdList(tab.pinnedPaneIds) &&
         isNode(tab.root),
     ) &&
     layout.tabs.some((tab) => tab.id === layout.activeTabId)
@@ -112,7 +120,9 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       routeKey: null,
       syncRoute: (routeKey, target) =>
         set((state) =>
-          state.routeKey === routeKey ? state : { routeKey, ...applyRouteTarget(state, target) },
+          state.routeKey === routeKey
+            ? state
+            : { routeKey, ...applyRouteTarget(state, target, randomUUID) },
         ),
       splitFocusedPane: (direction) =>
         set((state) =>
@@ -187,6 +197,8 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       toggleZoom: () => set((state) => updateActiveTab(state, toggleZoom, randomUUID)),
       minimizePane: (paneId) =>
         set((state) => updateActiveTab(state, (tab) => minimizePane(tab, paneId), randomUUID)),
+      togglePanePin: (paneId) =>
+        set((state) => updateActiveTab(state, (tab) => togglePanePin(tab, paneId), randomUUID)),
       newTab: () => set((state) => addTab(state, createTab(randomUUID))),
       closeTab: (tabId) => set((state) => closeTab(state, tabId, randomUUID)),
       activateTab: (tabId) => set((state) => activateTab(state, tabId)),

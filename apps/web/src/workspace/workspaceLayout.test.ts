@@ -26,6 +26,8 @@ import {
   resizeSplit,
   splitPane,
   swapPanes,
+  isPanePinned,
+  togglePanePin,
   toggleZoom,
   unshareSplit,
   visibleRoot,
@@ -200,14 +202,14 @@ describe("zoom", () => {
 
 describe("route sync", () => {
   it("opens a navigation in the focused pane, or focuses the pane that already shows it", () => {
-    const { tab, a, d } = grid();
+    const { tab, a, d, newId } = grid();
     let layout: WorkspaceLayout = { tabs: [tab], activeTabId: tab.id };
-    layout = applyRouteTarget(layout, thread("x"));
+    layout = applyRouteTarget(layout, thread("x"), newId);
     const focused = listPanes(activeTab(layout).root).find((pane) => pane.id === d);
     expect(focused?.target).toEqual(thread("x"));
-    layout = applyRouteTarget(layout, thread("a"));
+    layout = applyRouteTarget(layout, thread("a"), newId);
     expect(activeTab(layout).focusedPaneId).toBe(a);
-    expect(applyRouteTarget(layout, thread("a"))).toBe(layout);
+    expect(applyRouteTarget(layout, thread("a"), newId)).toBe(layout);
   });
 });
 
@@ -311,8 +313,55 @@ describe("minimized panes", () => {
     const [a] = paneIds(tab);
     tab = splitPane(tab, a!, "row", newId);
     tab = minimizePane(tab, a!);
-    const layout = applyRouteTarget({ tabs: [tab], activeTabId: tab.id }, thread("a"));
+    const layout = applyRouteTarget({ tabs: [tab], activeTabId: tab.id }, thread("a"), newId);
     expect(activeTab(layout).focusedPaneId).toBe(a);
     expect(minimizedPanes(activeTab(layout))).toEqual([]);
+  });
+});
+
+describe("pinned panes", () => {
+  const targetOf = (layout: WorkspaceLayout, paneId: string) =>
+    listPanes(activeTab(layout).root).find((pane) => pane.id === paneId)?.target;
+
+  it("opens a navigation in another pane, an empty one first, while a pinned pane has focus", () => {
+    let { tab, a, newId } = grid();
+    tab = togglePanePin(focusPane(tab, a), a);
+    const layout = applyRouteTarget({ tabs: [tab], activeTabId: tab.id }, thread("x"), newId);
+    expect(targetOf(layout, a)).toEqual(thread("a"));
+    const host = activeTab(layout).focusedPaneId;
+    expect(host).not.toBe(a);
+    expect(targetOf(layout, host)).toEqual(thread("x"));
+  });
+
+  it("splits beside a lone pinned pane, and opens a tab when the pinned tab is full", () => {
+    const newId = ids();
+    let tab = createTab(newId, thread("a"));
+    const [a] = paneIds(tab);
+    tab = togglePanePin(tab, a!);
+    let layout = applyRouteTarget({ tabs: [tab], activeTabId: tab.id }, thread("x"), newId);
+    expect(paneIds(activeTab(layout))).toHaveLength(2);
+    expect(targetOf(layout, a!)).toEqual(thread("a"));
+    expect(targetOf(layout, activeTab(layout).focusedPaneId)).toEqual(thread("x"));
+
+    let full = createTab(newId, thread("a"));
+    const [first] = paneIds(full);
+    while (paneIds(full).length < MAX_PANES_PER_TAB) {
+      full = splitPane(full, full.focusedPaneId, "row", newId);
+    }
+    for (const paneId of paneIds(full)) full = togglePanePin(full, paneId);
+    full = focusPane(full, first!);
+    layout = applyRouteTarget({ tabs: [full], activeTabId: full.id }, thread("x"), newId);
+    expect(layout.tabs).toHaveLength(2);
+    expect(targetOf(layout, activeTab(layout).focusedPaneId)).toEqual(thread("x"));
+  });
+
+  it("keeps the pin through layout changes, drops it with the pane, and unpins", () => {
+    let { tab, a, b, newId } = grid();
+    tab = togglePanePin(tab, b);
+    tab = splitPane(tab, a, "row", newId);
+    expect(isPanePinned(tab, b)).toBe(true);
+    expect(isPanePinned(togglePanePin(tab, b), b)).toBe(false);
+    tab = closePane(tab, b)!;
+    expect(tab.pinnedPaneIds).toBeUndefined();
   });
 });

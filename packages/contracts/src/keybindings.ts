@@ -72,11 +72,13 @@ const MODEL_PICKER_KEYBINDING_COMMANDS = [
 export const STATIC_KEYBINDING_COMMANDS = [
   "workspace.focusNext",
   "workspace.focusPrevious",
+  "composer.focus",
   "pane.splitRight",
   "pane.splitDown",
   "pane.close",
   "pane.zoom",
   "pane.minimize",
+  "pane.togglePin",
   "pane.popOut",
   "pane.moveToMainWindow",
   "pane.resizeLeft",

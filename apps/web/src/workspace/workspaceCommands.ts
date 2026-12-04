@@ -17,6 +17,19 @@ import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 
 const CHAT_ROUTE_ID = "/_chat";
 
+/** Puts the caret at the end of the focused pane's prompt, from anywhere in the window. */
+function focusComposer(paneId: string) {
+  const pane = document.querySelector(`[data-workspace-pane="${CSS.escape(paneId)}"]`) ?? document;
+  const editor = pane.querySelector<HTMLElement>(
+    '[data-chat-composer-form] [contenteditable="true"]',
+  );
+  if (!editor) return;
+  editor.focus();
+  const selection = window.getSelection();
+  selection?.selectAllChildren(editor);
+  selection?.collapseToEnd();
+}
+
 export function installWorkspaceCommands(router: AnyRouter): () => void {
   const store = useWorkspaceLayoutStore.getState;
   const run =
@@ -57,6 +70,10 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
         const { minimizePane } = store();
         minimizePane(activeTab(store()).focusedPaneId);
       }),
+      "pane.togglePin": run(() => {
+        const { togglePanePin } = store();
+        togglePanePin(activeTab(store()).focusedPaneId);
+      }),
       "pane.popOut": run(() => void popOutPane()),
       "pane.moveToMainWindow": run(() => void movePaneToMainWindow()),
       "pane.resizeLeft": resize("left"),
@@ -68,6 +85,7 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
       "pane.focusUp": focus("up"),
       "pane.focusDown": focus("down"),
       ...focusNumbered,
+      "composer.focus": run(() => focusComposer(activeTab(store()).focusedPaneId)),
       "tab.new": run(() => store().newTab()),
       "tab.next": run(() => store().cycleTab(1)),
       "tab.previous": run(() => store().cycleTab(-1)),

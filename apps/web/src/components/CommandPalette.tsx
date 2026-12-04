@@ -1971,6 +1971,16 @@ function OpenCommandPaletteDialog(props: {
       },
     },
     {
+      value: "action:pane-toggle-pin",
+      title: gt`Pin or unpin pane`,
+      icon: <PinIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pane.togglePin",
+      run: () => {
+        const store = useWorkspaceLayoutStore.getState();
+        store.togglePanePin(activeTab(store).focusedPaneId);
+      },
+    },
+    {
       value: "action:pane-pop-out",
       title: gt`Move pane to new window`,
       icon: <SquareArrowOutUpRightIcon className={ITEM_ICON_CLASS} />,
