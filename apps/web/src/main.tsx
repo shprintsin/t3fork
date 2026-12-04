@@ -2,6 +2,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import "@fontsource-variable/inter";
+// Heebo draws the Hebrew that Inter lacks; Inter stays first for everything else.
+import "@fontsource-variable/heebo";
 import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";

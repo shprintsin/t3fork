@@ -474,6 +474,7 @@ export function buildKeybindingCommandOptions(
 const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "workspace.focusNext": msg("Focus Next Workspace Area"),
   "workspace.focusPrevious": msg("Focus Previous Workspace Area"),
+  "composer.focus": msg("Focus Prompt Input"),
   "composer.sendAlternate": msg("Composer: Opposite Queue or Steer Action"),
   "composer.sendBackground": msg("Composer: Start in Background"),
   "composer.sendAndNewThread": msg("Composer: Send and Start New Thread"),
@@ -489,6 +490,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "pane.close": msg("Pane: Close"),
   "pane.zoom": msg("Pane: Maximize or Restore"),
   "pane.minimize": msg("Pane: Minimize"),
+  "pane.togglePin": msg("Pane: Pin or unpin"),
   "pane.popOut": msg("Pane: Move to New Window"),
   "pane.moveToMainWindow": msg("Pane: Move Back to Main Window"),
   "pane.resizeLeft": msg("Pane: Move Divider Left"),

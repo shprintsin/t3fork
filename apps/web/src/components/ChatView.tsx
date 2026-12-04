@@ -147,11 +147,13 @@ import {
   type MouseEvent as ReactMouseEvent,
   type SetStateAction,
   use,
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -195,6 +197,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { FileMetadataThreadProvider } from "../hooks/FileMetadataThreadProvider";
 import { NarrowPaneContext, RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import { SplitPaneContext } from "../workspace/paneContext";
+import { RightPanelDockContext, useRightPanelDockStore } from "../workspace/rightPanelDock";
 import { PopoverCreateHandle } from "./ui/popover";
 import {
   selectActiveRightPanel,
@@ -864,6 +867,8 @@ export default function ChatView(props: ChatViewProps) {
   const narrowWindow = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const prefersPlanSidebarSheet = use(NarrowPaneContext) || narrowWindow;
   const inSplitPane = use(SplitPaneContext);
+  const rightPanelDock = use(RightPanelDockContext);
+  const rightPanelDockOwner = useRightPanelDockStore((state) => state.owner);
   const isMobileViewport = useMediaQuery("max-sm");
   // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
@@ -1262,7 +1267,14 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelState = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
-  const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
+  // A maximized panel stays in its pane, which it fills.
+  const rightPanelDockSlot =
+    rightPanelDock !== null && rightPanelState.maximized !== true ? rightPanelDock.slot : null;
+  const rightPanelHiddenByDock =
+    rightPanelDock !== null && rightPanelDockOwner !== rightPanelDock.paneId;
+  const shouldUsePlanSidebarSheet =
+    (rightPanelDockSlot === null ? prefersPlanSidebarSheet : narrowWindow) &&
+    rightPanelState.maximized !== true;
   const activeRightPanelSurface = useRightPanelStore((state) =>
     selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
   );
@@ -1282,6 +1294,20 @@ export default function ChatView(props: ChatViewProps) {
   const canReuseTerminal = activeThreadKnownSessionsRaw !== null;
   const previewPanelOpen = activeRightPanelKind === "preview" && browserAvailable;
   const rightPanelOpen = rightPanelState.isOpen;
+  const rightPanelDockPaneId = rightPanelDock?.paneId ?? null;
+  const rightPanelDockFocused = rightPanelDock?.focused ?? false;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the split tab's dock whether this pane's panel is open and focused
+  useEffect(() => {
+    if (rightPanelDockPaneId === null) return;
+    useRightPanelDockStore
+      .getState()
+      .report(rightPanelDockPaneId, rightPanelOpen, rightPanelDockFocused);
+  }, [rightPanelDockPaneId, rightPanelOpen, rightPanelDockFocused]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a pane leaving the split tab gives up the dock
+  useEffect(() => {
+    if (rightPanelDockPaneId === null) return;
+    return () => useRightPanelDockStore.getState().release(rightPanelDockPaneId);
+  }, [rightPanelDockPaneId]);
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
     usePanelAnimationSettings();
   const rightPanelPresenceValue = {
@@ -4429,75 +4455,80 @@ export default function ChatView(props: ChatViewProps) {
         )}
       </div>
 
-      {rightPanelPresent && activeThreadRef && !embedded ? (
-        <ChatRightPanel
-          ref={rightPanelTabsRef}
-          sheet={shouldUsePlanSidebarSheet}
-          workspaceLayoutElement={workspaceLayoutElement}
-          widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}
-          sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
-          onCloseSheet={closePreviewPanelStable}
-          open={rightPanelOpen}
-          keybindings={keybindings}
-          getShortcutContext={getShortcutContextStable}
-          maximized={rightPanelMaximized}
-          layoutControls={
-            rightPanelOpen ? (
-              <div className="mr-px flex items-center gap-1">
-                <RightPanelMaximizeControl
-                  maximized={rightPanelMaximized}
-                  onToggle={toggleRightPanelMaximizedStable}
-                  shortcutLabel={rightPanelMaximizeShortcutLabel}
-                />
-                {panelToggleControls}
-              </div>
-            ) : null
-          }
-          surfaces={renderedRightPanelSurfaces}
-          selectionScope={activeThreadKey}
-          environmentId={activeThreadRef.environmentId}
-          activeSurfaceId={renderedRightPanelSurface?.id ?? null}
-          pendingSurfaceIds={pendingFileSurfaceIds}
-          previewSessions={activePreviewState.sessions}
-          desktopByTabId={activePreviewState.desktopByTabId}
-          previewRuntimeTabId={resolvePreviewRuntimeTabId}
-          terminalLabelsById={activeTerminalLabelsById}
-          onActivate={activateRightPanelSurfaceStable}
-          onCloseSurface={closeRightPanelSurfaceStable}
-          onCloseSelectedSurfaces={closeSelectedRightPanelSurfaces}
-          onOpenInMainView={openSurfaceInMainView}
-          onRenameDevice={(surfaceId, title) => {
-            if (activeThreadRef)
-              useRightPanelStore.getState().renameDevice(activeThreadRef, surfaceId, title);
-          }}
-          onCloseOtherSurfaces={closeOtherRightPanelSurfacesStable}
-          onCloseSurfacesToRight={closeRightPanelSurfacesToRightStable}
-          onCloseAllSurfaces={closeAllRightPanelSurfacesStable}
-          onMoveSurfaces={moveRightPanelSurfacesStable}
-          onCopyFilePath={copyRightPanelFilePathStable}
-          onAddBrowser={() => createBrowserSurface()}
-          onAddBrowserInProfile={createBrowserSurfaceStable}
-          onDuplicateBrowser={duplicateBrowserSurfaceStable}
-          onAddTerminal={addTerminalSurfaceStable}
-          onAddDiff={addDiffSurfaceStable}
-          onAddFiles={addFilesSurfaceStable}
-          onAddPullRequest={addPullRequestSurfaceStable}
-          onAddPullRequests={addPullRequestsSurfaceStable}
-          onAddDevice={addDeviceSurfaceStable}
-          onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
-          browserAvailable={canOperatePreview && browserAvailable}
-          terminalAvailable={activeProject !== null && canOperateTerminal}
-          diffAvailable={diffAvailable}
-          filesAvailable={activeProject !== null}
-          pullRequestAvailable={pullRequestSurfaceAvailable}
-          pullRequestsAvailable={linkedItemsSurfaceAvailable}
-          deviceAvailable={activeThreadRef !== null}
-          sideChatAvailable={sideChat.available}
-          sideChatDisabledReason={sideChatDisabledReason}
-        >
-          {rightPanelContent}
-        </ChatRightPanel>
-      ) : null}
+      {rightPanelPresent && activeThreadRef && !embedded && !rightPanelHiddenByDock
+        ? withRightPanelDock(
+            <ChatRightPanel
+              ref={rightPanelTabsRef}
+              sheet={shouldUsePlanSidebarSheet}
+              workspaceLayoutElement={
+                rightPanelDockSlot === null ? workspaceLayoutElement : (rightPanelDock?.row ?? null)
+              }
+              widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}
+              sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
+              onCloseSheet={closePreviewPanelStable}
+              open={rightPanelOpen}
+              keybindings={keybindings}
+              getShortcutContext={getShortcutContextStable}
+              maximized={rightPanelMaximized}
+              layoutControls={
+                rightPanelOpen ? (
+                  <div className="mr-px flex items-center gap-1">
+                    <RightPanelMaximizeControl
+                      maximized={rightPanelMaximized}
+                      onToggle={toggleRightPanelMaximizedStable}
+                      shortcutLabel={rightPanelMaximizeShortcutLabel}
+                    />
+                    {panelToggleControls}
+                  </div>
+                ) : null
+              }
+              surfaces={renderedRightPanelSurfaces}
+              selectionScope={activeThreadKey}
+              environmentId={activeThreadRef.environmentId}
+              activeSurfaceId={renderedRightPanelSurface?.id ?? null}
+              pendingSurfaceIds={pendingFileSurfaceIds}
+              previewSessions={activePreviewState.sessions}
+              desktopByTabId={activePreviewState.desktopByTabId}
+              previewRuntimeTabId={resolvePreviewRuntimeTabId}
+              terminalLabelsById={activeTerminalLabelsById}
+              onActivate={activateRightPanelSurfaceStable}
+              onCloseSurface={closeRightPanelSurfaceStable}
+              onCloseSelectedSurfaces={closeSelectedRightPanelSurfaces}
+              onOpenInMainView={openSurfaceInMainView}
+              onRenameDevice={(surfaceId, title) => {
+                if (activeThreadRef)
+                  useRightPanelStore.getState().renameDevice(activeThreadRef, surfaceId, title);
+              }}
+              onCloseOtherSurfaces={closeOtherRightPanelSurfacesStable}
+              onCloseSurfacesToRight={closeRightPanelSurfacesToRightStable}
+              onCloseAllSurfaces={closeAllRightPanelSurfacesStable}
+              onMoveSurfaces={moveRightPanelSurfacesStable}
+              onCopyFilePath={copyRightPanelFilePathStable}
+              onAddBrowser={() => createBrowserSurface()}
+              onAddBrowserInProfile={createBrowserSurfaceStable}
+              onDuplicateBrowser={duplicateBrowserSurfaceStable}
+              onAddTerminal={addTerminalSurfaceStable}
+              onAddDiff={addDiffSurfaceStable}
+              onAddFiles={addFilesSurfaceStable}
+              onAddPullRequest={addPullRequestSurfaceStable}
+              onAddPullRequests={addPullRequestsSurfaceStable}
+              onAddDevice={addDeviceSurfaceStable}
+              onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+              browserAvailable={canOperatePreview && browserAvailable}
+              terminalAvailable={activeProject !== null && canOperateTerminal}
+              diffAvailable={diffAvailable}
+              filesAvailable={activeProject !== null}
+              pullRequestAvailable={pullRequestSurfaceAvailable}
+              pullRequestsAvailable={linkedItemsSurfaceAvailable}
+              deviceAvailable={activeThreadRef !== null}
+              sideChatAvailable={sideChat.available}
+              sideChatDisabledReason={sideChatDisabledReason}
+            >
+              {rightPanelContent}
+            </ChatRightPanel>,
+            rightPanelDockSlot,
+          )
+        : null}
 
       <RevertConfirmHost
         threadKey={routeThreadKey}
@@ -4534,4 +4565,9 @@ function preventMiddleClickPasteOutsideEditable(event: ReactMouseEvent) {
 function PreviewSessionSync(props: { readonly threadRef: ScopedThreadRef }) {
   usePreviewSession(props.threadRef);
   return null;
+}
+
+/** Renders the panel at the split tab's dock when there is one, else in place. */
+function withRightPanelDock(panel: ReactNode, slot: HTMLElement | null): ReactNode {
+  return slot === null ? panel : createPortal(panel, slot);
 }

@@ -41,6 +41,8 @@ export interface WorkspaceTab {
    * them take their space and give it back, at the old size, when they are restored.
    */
   readonly minimizedPaneIds?: readonly string[];
+  /** Keep their thread: a thread opened while one has focus lands in another pane. */
+  readonly pinnedPaneIds?: readonly string[];
 }
 
 export interface WorkspaceLayout {
@@ -123,9 +125,28 @@ function withLayout(tab: WorkspaceTab, root: WorkspaceNode, focusedPaneId: strin
   const minimizedPaneIds = (tab.minimizedPaneIds ?? []).filter(
     (paneId) => paneId !== focusedPaneId && findPane(root, paneId) !== null,
   );
-  return minimizedPaneIds.length === 0
-    ? { id: tab.id, root, focusedPaneId }
-    : { id: tab.id, root, focusedPaneId, minimizedPaneIds };
+  const pinnedPaneIds = (tab.pinnedPaneIds ?? []).filter(
+    (paneId) => findPane(root, paneId) !== null,
+  );
+  return {
+    id: tab.id,
+    root,
+    focusedPaneId,
+    ...(minimizedPaneIds.length > 0 ? { minimizedPaneIds } : {}),
+    ...(pinnedPaneIds.length > 0 ? { pinnedPaneIds } : {}),
+  };
+}
+
+export function isPanePinned(tab: WorkspaceTab, paneId: string): boolean {
+  return tab.pinnedPaneIds?.includes(paneId) === true;
+}
+
+export function togglePanePin(tab: WorkspaceTab, paneId: string): WorkspaceTab {
+  if (findPane(tab.root, paneId) === null) return tab;
+  const others = (tab.pinnedPaneIds ?? []).filter((id) => id !== paneId);
+  const pinnedPaneIds = isPanePinned(tab, paneId) ? others : [...others, paneId];
+  const { pinnedPaneIds: _previous, ...rest } = tab;
+  return pinnedPaneIds.length > 0 ? { ...rest, pinnedPaneIds } : rest;
 }
 
 /** The tree as laid out on screen: minimized panes drop out and their neighbours take the space. */
@@ -150,9 +171,7 @@ export function minimizePane(tab: WorkspaceTab, paneId: string): WorkspaceTab {
   const focusedPaneId =
     tab.focusedPaneId === paneId ? listPanes(siblingOf(shown, paneId)!)[0]!.id : tab.focusedPaneId;
   return {
-    id: tab.id,
-    root: tab.root,
-    focusedPaneId,
+    ...withLayout(tab, tab.root, focusedPaneId),
     minimizedPaneIds: [...(tab.minimizedPaneIds ?? []), paneId],
   };
 }
@@ -472,6 +491,7 @@ export function adjacentPane(
 export function applyRouteTarget(
   layout: WorkspaceLayout,
   target: ThreadRouteTarget | null,
+  newId: () => string,
 ): WorkspaceLayout {
   const tab = activeTab(layout);
   const key = targetKey(target);
@@ -482,7 +502,25 @@ export function applyRouteTarget(
   if (existing) {
     return updateTab(layout, tab.id, (current) => focusPane(current, existing.id));
   }
-  return updateTab(layout, tab.id, (current) => setPaneTarget(current, focused.id, target));
+  if (!isPanePinned(tab, focused.id)) {
+    return updateTab(layout, tab.id, (current) => setPaneTarget(current, focused.id, target));
+  }
+  // A pinned pane keeps its thread: an empty pane takes the target, then any unpinned one, else a new pane.
+  const unpinned = listPanes(visibleRoot(tab)).filter((pane) => !isPanePinned(tab, pane.id));
+  const host = unpinned.find((pane) => pane.target === null) ?? unpinned[0];
+  if (host) {
+    return updateTab(layout, tab.id, (current) =>
+      withLayout(current, setPaneTarget(current, host.id, target).root, host.id),
+    );
+  }
+  if (listPanes(tab.root).length >= MAX_PANES_PER_TAB) {
+    return addTab(layout, createTab(newId, target));
+  }
+  const added: WorkspacePane = { kind: "pane", id: newId(), target };
+  const root = placeBeside(tab.root, focused.id, added, "right", newId);
+  return root === null
+    ? layout
+    : updateTab(layout, tab.id, (current) => withLayout(current, root, added.id));
 }
 
 export function updateActiveTab(
