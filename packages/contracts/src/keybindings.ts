@@ -73,6 +73,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "workspace.focusNext",
   "workspace.focusPrevious",
   "composer.focus",
+  "notes.toggle",
   "pane.splitRight",
   "pane.splitDown",
   "pane.close",

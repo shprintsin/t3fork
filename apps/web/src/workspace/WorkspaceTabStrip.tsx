@@ -1,9 +1,11 @@
-import { Columns2Icon, PlusIcon, XIcon } from "lucide-react";
+import { Columns2Icon, NotebookPenIcon, PlusIcon, XIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useState } from "react";
 
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { cn } from "../lib/utils";
+import { NotesDrawer } from "../notes/NotesDrawer";
+import { useNotesStore } from "../notes/notesStore";
 import { useQuietThreadShell } from "../state/entities";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
 import { focusedPane, listPanes, type WorkspaceTab } from "./workspaceLayout";
@@ -98,6 +100,7 @@ export function WorkspaceTabStrip() {
   const tabs = useWorkspaceLayoutStore((state) => state.tabs);
   const activeTabId = useWorkspaceLayoutStore((state) => state.activeTabId);
   const newTab = useWorkspaceLayoutStore((state) => state.newTab);
+  const toggleNotes = useNotesStore((state) => state.toggle);
   return (
     <div
       role="tablist"
@@ -123,6 +126,20 @@ export function WorkspaceTabStrip() {
           </button>
         }
       />
+      <SharedTooltipTrigger
+        label={gt`Notes`}
+        render={
+          <button
+            type="button"
+            aria-label={gt`Notes`}
+            className="mr-2 mb-1 ml-auto flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent/60 hover:text-foreground [-webkit-app-region:no-drag]"
+            onClick={toggleNotes}
+          >
+            <NotebookPenIcon className="size-3.5" />
+          </button>
+        }
+      />
+      <NotesDrawer />
     </div>
   );
 }
