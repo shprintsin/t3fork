@@ -1,5 +1,7 @@
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 
+import { shouldHandleComposerAttachmentPaste } from "./composerAttachmentFiles";
+
 export const TYPE_TO_FOCUS_EDITABLE_SELECTOR = [
   "input",
   "textarea",
@@ -94,6 +96,16 @@ export function shouldTypeToFocusComposer(event: KeyboardEvent): boolean {
   if (isKeyClaimedInPath(event)) return false;
 
   return true;
+}
+
+/** Files a stray paste should attach, e.g. a screenshot pasted while the composer is blurred. */
+export function pasteFilesToFocusComposer(event: ClipboardEvent): File[] | null {
+  const clipboardData = event.clipboardData;
+  if (!clipboardData || clipboardData.files.length === 0) return null;
+  if (!shouldRedirectInputToComposer(event)) return null;
+  const files = Array.from(clipboardData.files);
+  const plainText = clipboardData.getData("text/plain");
+  return shouldHandleComposerAttachmentPaste({ files, plainText }) ? files : null;
 }
 
 export function pasteTextToFocusComposer(event: ClipboardEvent): string | null {

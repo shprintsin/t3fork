@@ -3201,7 +3201,11 @@ export default function ChatView(props: ChatViewProps) {
     closeActiveRightPanelSurfaceStable,
   ]);
 
-  usePasteToFocusComposer(embedded || backgroundThread ? null : activeThreadId, composerRef);
+  // Every pane listens on the window; only the focused one takes a stray paste.
+  usePasteToFocusComposer(
+    embedded || backgroundThread || rightPanelDock?.focused === false ? null : activeThreadId,
+    composerRef,
+  );
   // A delegated task is a remote thread's subagent.
   const isSubagentThread =
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
