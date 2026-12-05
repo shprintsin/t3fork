@@ -80,6 +80,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  NotebookPenIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -99,6 +100,7 @@ import {
 import { movePaneToMainWindow, popOutPane } from "../workspace/paneWindowActions";
 import { activeTab } from "../workspace/workspaceLayout";
 import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
+import { useNotesStore } from "../notes/notesStore";
 import { isPaneWindow } from "../workspace/workspaceWindows";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1969,6 +1971,13 @@ function OpenCommandPaletteDialog(props: {
         const store = useWorkspaceLayoutStore.getState();
         store.minimizePane(activeTab(store).focusedPaneId);
       },
+    },
+    {
+      value: "action:notes-toggle",
+      title: gt`Show or hide notes`,
+      icon: <NotebookPenIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "notes.toggle",
+      run: () => useNotesStore.getState().toggle(),
     },
     {
       value: "action:pane-toggle-pin",

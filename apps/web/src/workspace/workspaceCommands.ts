@@ -13,6 +13,7 @@ import {
   type PaneDirection,
   type SplitDirection,
 } from "./workspaceLayout";
+import { useNotesStore } from "../notes/notesStore";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 
 const CHAT_ROUTE_ID = "/_chat";
@@ -86,6 +87,7 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
       "pane.focusDown": focus("down"),
       ...focusNumbered,
       "composer.focus": run(() => focusComposer(activeTab(store()).focusedPaneId)),
+      "notes.toggle": run(() => useNotesStore.getState().toggle()),
       "tab.new": run(() => store().newTab()),
       "tab.next": run(() => store().cycleTab(1)),
       "tab.previous": run(() => store().cycleTab(-1)),

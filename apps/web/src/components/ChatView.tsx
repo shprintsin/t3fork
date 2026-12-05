@@ -12,6 +12,7 @@ import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
+import { useActiveComposer } from "../notes/activeComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import {
@@ -3202,10 +3203,9 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   // Every pane listens on the window; only the focused one takes a stray paste.
-  usePasteToFocusComposer(
-    embedded || backgroundThread || rightPanelDock?.focused === false ? null : activeThreadId,
-    composerRef,
-  );
+  const focusedForeground = !embedded && !backgroundThread && rightPanelDock?.focused !== false;
+  usePasteToFocusComposer(focusedForeground ? activeThreadId : null, composerRef);
+  useActiveComposer(composerRef, focusedForeground);
   // A delegated task is a remote thread's subagent.
   const isSubagentThread =
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
