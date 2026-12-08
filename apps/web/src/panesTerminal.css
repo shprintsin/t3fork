@@ -1,0 +1,112 @@
+/* Panes' terminal look: a mono interface with square corners and prompt-like rows. Colors come
+   from the Panes Terminal theme; this file only shapes the layout. Prose (messages, the prompt)
+   keeps a proportional face so long text stays readable. */
+
+:root {
+  --font-sans:
+    "JetBrains Mono Variable", "JetBrains Mono", Consolas, "Heebo Variable", monospace !important;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", Consolas, monospace !important;
+  --font-prose: "Inter Variable", "Heebo Variable", "Segoe UI", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+
+.rounded-full:not(button, button *),
+.animate-spin {
+  border-radius: 9999px !important;
+}
+
+.chat-markdown,
+[data-user-message-bubble],
+.composer-tiptap,
+[data-chat-composer-body] .pointer-events-none {
+  font-family: var(--font-prose);
+}
+
+/* Sidebar: the open thread gets an accent bar, like a selected line in a file tree. */
+[data-sidebar-row][aria-current="page"] {
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+[data-slot="project-monogram"] svg {
+  border-radius: 0 !important;
+}
+
+/* Tabs are numbered, so Ctrl+1..9 reads off the strip. */
+[role="tablist"] {
+  counter-reset: workspace-tab;
+}
+
+[role="tablist"] > [role="tab"] {
+  counter-increment: workspace-tab;
+}
+
+[role="tablist"] > [role="tab"] > button:first-child::before {
+  content: counter(workspace-tab);
+  color: var(--color-muted-foreground);
+  margin-inline-end: 0.5rem;
+}
+
+/* Split panes: a thin header rule and a one-pixel focus frame. */
+[data-split-pane] [data-chat-header] {
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* The user's message is a prompt line across the column, not a chat bubble. */
+[data-message-role="user"] > .items-end {
+  align-items: stretch;
+}
+
+[data-user-message-bubble] {
+  position: relative;
+  max-width: 100% !important;
+  padding-left: 3.75rem !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+
+[data-user-message-bubble]::before {
+  content: "you ›";
+  position: absolute;
+  left: 0.75rem;
+  top: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5rem;
+  color: var(--color-primary);
+}
+
+/* Work rows read like shell output. */
+[data-timeline-row-kind="turn-fold"] button > span:first-child::before {
+  content: "▸ ";
+  color: var(--color-primary);
+}
+
+/* The prompt starts with a caret. */
+[data-chat-composer-body] {
+  position: relative;
+  padding-left: 1.75rem !important;
+}
+
+[data-chat-composer-body]::before {
+  content: "❯";
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  translate: 0 -50%;
+  font-family: var(--font-mono);
+  color: var(--color-primary);
+}
+
+[data-slot="composer-host"] {
+  box-shadow: none !important;
+}
+
+[data-slot="composer-host"]:focus-within {
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
+}

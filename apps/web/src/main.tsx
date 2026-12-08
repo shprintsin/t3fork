@@ -7,6 +7,7 @@ import "@fontsource-variable/heebo";
 // The Panes Terminal theme draws the interface in JetBrains Mono.
 import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
+import "./panesTerminal.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
 import { hasCloudPublicConfig } from "./cloud/publicConfig";
