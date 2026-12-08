@@ -4,6 +4,8 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/inter";
 // Heebo draws the Hebrew that Inter lacks; Inter stays first for everything else.
 import "@fontsource-variable/heebo";
+// The Panes Terminal theme draws the interface in JetBrains Mono.
+import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
