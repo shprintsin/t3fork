@@ -56,6 +56,15 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+/* A prompt mark before each pane's title shows at a glance where a window starts. */
+[data-chat-header] h2::before {
+  content: ">";
+  color: var(--color-primary);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  margin-inline-end: 0.5rem;
+}
+
 /* The user's message is a prompt line across the column, not a chat bubble. */
 [data-message-role="user"] > .items-end {
   align-items: stretch;
