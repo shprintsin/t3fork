@@ -15,7 +15,7 @@
   border-radius: 0 !important;
 }
 
-.rounded-full,
+.rounded-full:not(button, button *),
 .animate-spin {
   border-radius: 9999px !important;
 }
