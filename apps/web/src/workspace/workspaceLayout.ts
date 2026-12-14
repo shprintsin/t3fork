@@ -94,53 +94,33 @@ export function createTab(
   return { id: newId(), root: pane, focusedPaneId: pane.id };
 }
 
-/**
- * A screen (a tab) is a 2x2 grid of window slots, filled down the left column first, so the
- * tree order of its panes is the order windows take them.
- */
-export function createScreen(
-  newId: () => string,
-  target: ThreadRouteTarget | null = null,
-): WorkspaceTab {
-  const slot = (): WorkspacePane => ({ kind: "pane", id: newId(), target: null });
-  const first: WorkspacePane = { ...slot(), target };
-  return asScreen({ id: newId(), root: first, focusedPaneId: first.id }, newId, slot);
-}
+/** A screen (a tab) holds up to this many windows; the next one opens a new screen. */
+export const WINDOWS_PER_SCREEN = 4;
+/** Screens are wider than tall; a window splits along its longer side on a screen of this shape. */
+const SCREEN_ASPECT = 16 / 10;
 
-/** A tab holding a single pane becomes a screen with that pane in the first slot. */
-export function asScreen(
-  tab: WorkspaceTab,
-  newId: () => string,
-  slot: () => WorkspacePane = () => ({ kind: "pane", id: newId(), target: null }),
-): WorkspaceTab {
-  if (tab.root.kind !== "pane") return tab;
-  const column = (first: WorkspaceNode, second: WorkspaceNode): WorkspaceSplit => ({
-    kind: "split",
-    id: newId(),
-    direction: "column",
-    ratio: 0.5,
-    first,
-    second,
-  });
-  const root: WorkspaceSplit = {
-    kind: "split",
-    id: newId(),
-    direction: "row",
-    ratio: 0.5,
-    first: column(tab.root, slot()),
-    second: column(slot(), slot()),
-  };
-  return { ...tab, root };
+/** Drops the empty windows of a saved screen, keeping one when the screen has nothing else. */
+export function compactScreen(tab: WorkspaceTab): WorkspaceTab {
+  const panes = listPanes(tab.root);
+  const keep = panes.find((pane) => pane.target !== null) ?? panes[0]!;
+  const root = mapNode(tab.root, (node) =>
+    node.kind === "pane" && node.target === null && node !== keep ? null : node,
+  );
+  if (root === null || root === tab.root) return tab;
+  const focusedPaneId =
+    findPane(root, tab.focusedPaneId) !== null ? tab.focusedPaneId : listPanes(root)[0]!.id;
+  return withLayout(tab, root, focusedPaneId);
 }
 
 export function createLayout(newId: () => string): WorkspaceLayout {
-  const tab = createScreen(newId);
+  const tab = createTab(newId);
   return { tabs: [tab], activeTabId: tab.id };
 }
 
 /**
- * A new window takes the first empty slot after the last screen's last window, or the first slot
- * of a new screen at the end, and gets focus there.
+ * A new window fills an empty window of the last screen, or joins it by halving its largest window
+ * (one full window, then side by side, then a 2x2 grid). A full last screen gets a new screen after
+ * it. The new window gets focus.
  */
 export function openWindow(
   layout: WorkspaceLayout,
@@ -149,36 +129,25 @@ export function openWindow(
 ): WorkspaceLayout {
   const last = layout.tabs.at(-1)!;
   const panes = listPanes(last.root);
-  const free = panes
-    .slice(panes.findLastIndex((pane) => pane.target !== null) + 1)
-    .find((pane) => pane.target === null);
+  const free = panes.find((pane) => pane.target === null);
   if (free) {
     return updateTab(activateTab(layout, last.id), last.id, (tab) =>
       withLayout(tab, setPaneTarget(tab, free.id, target).root, free.id),
     );
   }
-  const screen = createScreen(newId, target);
+  if (panes.length < WINDOWS_PER_SCREEN) {
+    const added: WorkspacePane = { kind: "pane", id: newId(), target };
+    return updateTab(activateTab(layout, last.id), last.id, (tab) => {
+      const largest = paneRects(tab.root).reduce((best, rect) =>
+        rect.width * rect.height > best.width * best.height + EPSILON ? rect : best,
+      );
+      const side = largest.width * SCREEN_ASPECT >= largest.height ? "right" : "down";
+      const root = placeBeside(tab.root, largest.paneId, added, side, newId);
+      return root === null ? tab : withLayout(tab, root, added.id);
+    });
+  }
+  const screen = createTab(newId, target);
   return { tabs: [...layout.tabs, screen], activeTabId: screen.id };
-}
-
-/**
- * Closing a window empties its slot; focus moves to another window on the screen. A screen left
- * with no windows closes.
- */
-export function closeWindow(tab: WorkspaceTab, paneId: string): WorkspaceTab | null {
-  const pane = findPane(tab.root, paneId);
-  if (pane === null) return tab;
-  if (tab.root.kind === "pane") return closePane(tab, paneId);
-  const emptied = setPaneTarget(tab, paneId, null);
-  const panes = listPanes(emptied.root);
-  if (panes.every((candidate) => candidate.target === null)) return null;
-  const focusedPaneId =
-    tab.focusedPaneId === paneId
-      ? (listPanes(visibleRoot(emptied)).find((candidate) => candidate.target !== null)?.id ??
-        paneId)
-      : tab.focusedPaneId;
-  const unpinned = isPanePinned(emptied, paneId) ? togglePanePin(emptied, paneId) : emptied;
-  return withLayout(unpinned, unpinned.root, focusedPaneId);
 }
 
 /** Shows the screen holding a pane and focuses the pane there. */

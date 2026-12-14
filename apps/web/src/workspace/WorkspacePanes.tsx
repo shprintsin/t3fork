@@ -839,7 +839,7 @@ export function WorkspacePanes({
   const minimized = minimizedPanes(tabs[activeIndex]!);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div ref={setDockRow} className="flex min-h-0 min-w-0 flex-1">
+      <div ref={setDockRow} className="relative flex min-h-0 min-w-0 flex-1">
         <div
           ref={stage}
           data-workspace-overview={showOverview || undefined}
@@ -894,7 +894,15 @@ export function WorkspacePanes({
             )}
           </div>
         </div>
-        <div ref={setDockSlot} className="flex min-h-0 shrink-0" data-right-panel-dock />
+        {/* The panel lies over the windows instead of narrowing every one of them. */}
+        <div
+          ref={setDockSlot}
+          className={cn(
+            "absolute inset-y-0 right-0 z-30 flex min-h-0 shadow-2xl empty:hidden",
+            showOverview && "hidden",
+          )}
+          data-right-panel-dock
+        />
       </div>
       {minimized.length > 0 && !showOverview ? <MinimizedPaneStrip panes={minimized} /> : null}
     </div>
