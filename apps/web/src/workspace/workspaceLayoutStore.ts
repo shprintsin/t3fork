@@ -10,11 +10,11 @@ import {
   activateTab,
   activeTab,
   adjacentPane,
-  asScreen,
+  compactScreen,
   adoptThread,
   applyRouteTarget,
   closeTab,
-  closeWindow,
+  closePane as removePane,
   createLayout,
   dropPane,
   dropThread,
@@ -147,7 +147,7 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
           ),
         ),
       closePane: (paneId) =>
-        set((state) => updateActiveTab(state, (tab) => closeWindow(tab, paneId), randomUUID)),
+        set((state) => updateActiveTab(state, (tab) => removePane(tab, paneId), randomUUID)),
       focusPane: (paneId) =>
         set((state) => updateActiveTab(state, (tab) => focusPane(tab, paneId), randomUUID)),
       focusAdjacentPane: (direction) =>
@@ -234,12 +234,12 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       storage: createJSONStorage(() => resolveStorage(workspaceLayoutStorage())),
       version: 1,
       partialize: ({ tabs, activeTabId }) => ({ tabs, activeTabId }),
-      // Tabs saved before screens held a single pane; each becomes a screen with it in slot one.
+      // Screens saved with fixed slots kept empty windows; they drop out so the others take the space.
       merge: (persisted, current) =>
         isLayout(persisted)
           ? {
               ...current,
-              tabs: persisted.tabs.map((tab) => asScreen(tab, randomUUID)),
+              tabs: persisted.tabs.map((tab) => compactScreen(tab)),
               activeTabId: persisted.activeTabId,
             }
           : current,
