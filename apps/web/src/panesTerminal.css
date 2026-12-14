@@ -58,6 +58,11 @@
 }
 
 /* A prompt mark before each window's title shows at a glance where a window starts. */
+[data-chat-header] h2 {
+  display: flex;
+  align-items: center;
+}
+
 [data-chat-header] h2::before {
   content: ">";
   color: var(--pane-color, var(--color-primary));

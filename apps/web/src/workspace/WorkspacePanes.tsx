@@ -760,15 +760,6 @@ export function WorkspacePanes({
       keepAll: motion.overview && !showOverview,
     });
   }
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- unmounts the screens left behind once their slide or zoom has finished
-  useEffect(() => {
-    if (motion.trailTabId === null && !motion.keepAll) return;
-    const timer = window.setTimeout(
-      () => setMotion((current) => ({ ...current, trailTabId: null, keepAll: false })),
-      SCREEN_MOTION_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [motion.trailTabId, motion.keepAll]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the stage, which sizes the overview
   useEffect(() => {
@@ -798,26 +789,49 @@ export function WorkspacePanes({
   }, [showOverview, setOverview]);
 
   const previous = useRef({ index: activeIndex, overview: showOverview });
+  const running = useRef<Animation | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- slides the strip between screens and zooms it into and out of the overview
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { index: activeIndex, overview: showOverview };
     const element = strip.current;
-    if (!element || box.width === 0) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Unmounts the screens left behind once the latest move has finished.
+    const settle = (animation: Animation | null) => {
+      if (running.current !== animation) return;
+      running.current = null;
+      setMotion((current) =>
+        current.trailTabId === null && !current.keepAll
+          ? current
+          : { ...current, trailTabId: null, keepAll: false },
+      );
+    };
     const zoomedOut = overviewPlacement(box, tabs.length, activeIndex).transform;
     const frames =
-      before.overview !== showOverview
-        ? showOverview
-          ? ["none", zoomedOut]
-          : [zoomedOut, "none"]
-        : !showOverview && before.index !== activeIndex
-          ? [`translateX(${(activeIndex - before.index) * (box.width + SCREEN_GAP_PX)}px)`, "none"]
-          : null;
-    if (frames === null) return;
-    element.animate(
+      !element || box.width === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? null
+        : before.overview !== showOverview
+          ? showOverview
+            ? ["none", zoomedOut]
+            : [zoomedOut, "none"]
+          : !showOverview && before.index !== activeIndex
+            ? [
+                `translateX(${(activeIndex - before.index) * (box.width + SCREEN_GAP_PX)}px)`,
+                "none",
+              ]
+            : null;
+    if (!element || frames === null) {
+      running.current = null;
+      settle(null);
+      return;
+    }
+    const animation = element.animate(
       frames.map((transform) => ({ transform })),
       { duration: SCREEN_MOTION_MS, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
+    );
+    running.current = animation;
+    animation.finished.then(
+      () => settle(animation),
+      () => settle(animation),
     );
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the stage size and screen count are read at the moment of the change
   }, [activeIndex, showOverview]);
