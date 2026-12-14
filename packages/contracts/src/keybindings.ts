@@ -93,6 +93,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "tab.new",
   "tab.next",
   "tab.previous",
+  "tab.overview",
   "sidebar.toggle",
   "navigation.back",
   "navigation.forward",

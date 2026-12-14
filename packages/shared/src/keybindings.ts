@@ -162,6 +162,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+alt+t", command: "tab.new" },
   { key: "ctrl+tab", command: "tab.next" },
   { key: "ctrl+shift+tab", command: "tab.previous" },
+  { key: "mod+alt+o", command: "tab.overview" },
   { key: "mod+shift+[", command: "thread.previous" },
   { key: "mod+shift+]", command: "thread.next" },
   { key: "cmd+shift+[", command: "terminal.previous", when: "terminalFocus && isMac" },

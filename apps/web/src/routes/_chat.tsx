@@ -26,7 +26,9 @@ function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   useWorkspaceRouteSync(shownTarget, modalOpen);
-  const split = useWorkspaceLayoutStore((state) => listPanes(activeTab(state).root).length > 1);
+  const split = useWorkspaceLayoutStore(
+    (state) => state.overview || listPanes(activeTab(state).root).length > 1,
+  );
   const soloPane = useWorkspaceLayoutStore((state) => focusedPane(activeTab(state)));
   const singleColumn = useMediaQuery("max-sm");
   const soloActionsWidth =

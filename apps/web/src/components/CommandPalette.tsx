@@ -89,6 +89,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
   AppWindowIcon,
+  LayoutGridIcon,
   Columns2Icon,
   Rows2Icon,
   SquareXIcon,
@@ -2056,10 +2057,17 @@ function OpenCommandPaletteDialog(props: {
       : []),
     {
       value: "action:tab-new",
-      title: gt`New tab`,
+      title: gt`New window`,
       icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "tab.new",
-      run: () => useWorkspaceLayoutStore.getState().newTab(),
+      run: () => useWorkspaceLayoutStore.getState().newWindow(),
+    },
+    {
+      value: "action:tab-overview",
+      title: gt`Show all windows`,
+      icon: <LayoutGridIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "tab.overview",
+      run: () => useWorkspaceLayoutStore.getState().setOverview(true),
     },
   ] as const) {
     actionItems.push({

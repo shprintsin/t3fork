@@ -11,11 +11,34 @@ export type PaneDirection = "left" | "right" | "up" | "down";
 /** Where a dragged pane or thread lands on a pane: beside one of its edges, or in its place. */
 export type PaneDropZone = PaneDirection | "center";
 
+/** Colors a window's title can take; a window without one uses the theme's accent. */
+export const PANE_COLORS = {
+  teal: "#5EEAD4",
+  amber: "#F59E0B",
+  rose: "#FB7185",
+  violet: "#A78BFA",
+  sky: "#7DD3FC",
+  lime: "#A3E635",
+  orange: "#FB923C",
+  stone: "#A8A29E",
+} as const;
+export type PaneColor = keyof typeof PANE_COLORS;
+
+/** A window's title color, or the theme's accent when it has none. */
+export function paneColorValue(color: PaneColor | undefined): string {
+  return color ? PANE_COLORS[color] : "var(--color-primary)";
+}
+
+export function isPaneColor(value: unknown): value is PaneColor {
+  return typeof value === "string" && Object.hasOwn(PANE_COLORS, value);
+}
+
 /** A pane shows one thread, or, with no target, whatever page the route shows while it has focus. */
 export interface WorkspacePane {
   readonly kind: "pane";
   readonly id: string;
   readonly target: ThreadRouteTarget | null;
+  readonly color?: PaneColor;
 }
 
 export interface WorkspaceSplit {
@@ -71,9 +94,149 @@ export function createTab(
   return { id: newId(), root: pane, focusedPaneId: pane.id };
 }
 
+/**
+ * A screen (a tab) is a 2x2 grid of window slots, filled down the left column first, so the
+ * tree order of its panes is the order windows take them.
+ */
+export function createScreen(
+  newId: () => string,
+  target: ThreadRouteTarget | null = null,
+): WorkspaceTab {
+  const slot = (): WorkspacePane => ({ kind: "pane", id: newId(), target: null });
+  const first: WorkspacePane = { ...slot(), target };
+  return asScreen({ id: newId(), root: first, focusedPaneId: first.id }, newId, slot);
+}
+
+/** A tab holding a single pane becomes a screen with that pane in the first slot. */
+export function asScreen(
+  tab: WorkspaceTab,
+  newId: () => string,
+  slot: () => WorkspacePane = () => ({ kind: "pane", id: newId(), target: null }),
+): WorkspaceTab {
+  if (tab.root.kind !== "pane") return tab;
+  const column = (first: WorkspaceNode, second: WorkspaceNode): WorkspaceSplit => ({
+    kind: "split",
+    id: newId(),
+    direction: "column",
+    ratio: 0.5,
+    first,
+    second,
+  });
+  const root: WorkspaceSplit = {
+    kind: "split",
+    id: newId(),
+    direction: "row",
+    ratio: 0.5,
+    first: column(tab.root, slot()),
+    second: column(slot(), slot()),
+  };
+  return { ...tab, root };
+}
+
 export function createLayout(newId: () => string): WorkspaceLayout {
-  const tab = createTab(newId);
+  const tab = createScreen(newId);
   return { tabs: [tab], activeTabId: tab.id };
+}
+
+/**
+ * A new window takes the first empty slot after the last screen's last window, or the first slot
+ * of a new screen at the end, and gets focus there.
+ */
+export function openWindow(
+  layout: WorkspaceLayout,
+  target: ThreadRouteTarget | null,
+  newId: () => string,
+): WorkspaceLayout {
+  const last = layout.tabs.at(-1)!;
+  const panes = listPanes(last.root);
+  const free = panes
+    .slice(panes.findLastIndex((pane) => pane.target !== null) + 1)
+    .find((pane) => pane.target === null);
+  if (free) {
+    return updateTab(activateTab(layout, last.id), last.id, (tab) =>
+      withLayout(tab, setPaneTarget(tab, free.id, target).root, free.id),
+    );
+  }
+  const screen = createScreen(newId, target);
+  return { tabs: [...layout.tabs, screen], activeTabId: screen.id };
+}
+
+/**
+ * Closing a window empties its slot; focus moves to another window on the screen. A screen left
+ * with no windows closes.
+ */
+export function closeWindow(tab: WorkspaceTab, paneId: string): WorkspaceTab | null {
+  const pane = findPane(tab.root, paneId);
+  if (pane === null) return tab;
+  if (tab.root.kind === "pane") return closePane(tab, paneId);
+  const emptied = setPaneTarget(tab, paneId, null);
+  const panes = listPanes(emptied.root);
+  if (panes.every((candidate) => candidate.target === null)) return null;
+  const focusedPaneId =
+    tab.focusedPaneId === paneId
+      ? (listPanes(visibleRoot(emptied)).find((candidate) => candidate.target !== null)?.id ??
+        paneId)
+      : tab.focusedPaneId;
+  const unpinned = isPanePinned(emptied, paneId) ? togglePanePin(emptied, paneId) : emptied;
+  return withLayout(unpinned, unpinned.root, focusedPaneId);
+}
+
+/** Shows the screen holding a pane and focuses the pane there. */
+export function focusWindow(layout: WorkspaceLayout, paneId: string): WorkspaceLayout {
+  const tab = layout.tabs.find((candidate) => findPane(candidate.root, paneId) !== null);
+  if (!tab) return layout;
+  return updateTab(activateTab(layout, tab.id), tab.id, (current) => focusPane(current, paneId));
+}
+
+/** Trades the slots of two windows, on one screen or across two; each screen keeps a focus. */
+export function swapWindows(
+  layout: WorkspaceLayout,
+  paneId: string,
+  otherId: string,
+): WorkspaceLayout {
+  const from = layout.tabs.find((tab) => findPane(tab.root, paneId) !== null);
+  const to = layout.tabs.find((tab) => findPane(tab.root, otherId) !== null);
+  if (!from || !to || paneId === otherId) return layout;
+  if (from.id === to.id) {
+    const swapped = swapPanes(from, paneId, otherId);
+    return updateTab(layout, from.id, () => withLayout(swapped, swapped.root, from.focusedPaneId));
+  }
+  const pane = findPane(from.root, paneId)!;
+  const other = findPane(to.root, otherId)!;
+  const place = (tab: WorkspaceTab, out: WorkspacePane, into: WorkspacePane): WorkspaceTab => {
+    const root = mapNode(tab.root, (node) => (node === out ? into : node)) ?? tab.root;
+    return withLayout(tab, root, tab.focusedPaneId === out.id ? into.id : tab.focusedPaneId);
+  };
+  return {
+    ...layout,
+    tabs: layout.tabs.map((tab) =>
+      tab.id === from.id
+        ? place(tab, pane, other)
+        : tab.id === to.id
+          ? place(tab, other, pane)
+          : tab,
+    ),
+  };
+}
+
+export function setPaneColor(
+  tab: WorkspaceTab,
+  paneId: string,
+  color: PaneColor | null,
+): WorkspaceTab {
+  const root = mapNode(tab.root, (node) => {
+    if (node.kind !== "pane" || node.id !== paneId) return node;
+    const { color: _previous, ...rest } = node;
+    return color === null ? rest : { ...rest, color };
+  });
+  return root === null ? tab : { ...tab, root };
+}
+
+/** Moves one screen over; the ends do not wrap, so a swipe never jumps across the strip. */
+export function stepTab(layout: WorkspaceLayout, step: 1 | -1): WorkspaceLayout {
+  const index = layout.tabs.findIndex((tab) => tab.id === layout.activeTabId);
+  const next = layout.tabs[index + step];
+  return next ? activateTab(layout, next.id) : layout;
 }
 
 export function listPanes(node: WorkspaceNode): WorkspacePane[] {
@@ -484,9 +647,18 @@ export function adjacentPane(
   return best?.paneId ?? null;
 }
 
+function findWindow(layout: WorkspaceLayout, key: string): WorkspacePane | null {
+  for (const tab of layout.tabs) {
+    const shown = listPanes(tab.root).find((pane) => targetKey(pane.target) === key);
+    if (shown) return shown;
+  }
+  return null;
+}
+
 /**
- * The route changed: show its target in the active tab. A thread another pane of the tab already
- * shows takes focus there instead of opening twice.
+ * The route changed: a thread some window already shows takes focus there, on whatever screen.
+ * An empty window or a new thread's window takes the target in place; a window showing a thread
+ * keeps it, and the target opens in a new window.
  */
 export function applyRouteTarget(
   layout: WorkspaceLayout,
@@ -497,30 +669,18 @@ export function applyRouteTarget(
   const key = targetKey(target);
   const focused = focusedPane(tab);
   if (targetKey(focused.target) === key) return layout;
-  const existing =
-    key === null ? null : listPanes(tab.root).find((pane) => targetKey(pane.target) === key);
-  if (existing) {
-    return updateTab(layout, tab.id, (current) => focusPane(current, existing.id));
+  const existing = key === null ? null : findWindow(layout, key);
+  if (existing) return focusWindow(layout, existing.id);
+  const pinned = isPanePinned(tab, focused.id);
+  if (target === null) {
+    return pinned
+      ? layout
+      : updateTab(layout, tab.id, (current) => setPaneTarget(current, focused.id, null));
   }
-  if (!isPanePinned(tab, focused.id)) {
+  if (!pinned && focused.target?.kind !== "server") {
     return updateTab(layout, tab.id, (current) => setPaneTarget(current, focused.id, target));
   }
-  // A pinned pane keeps its thread: an empty pane takes the target, then any unpinned one, else a new pane.
-  const unpinned = listPanes(visibleRoot(tab)).filter((pane) => !isPanePinned(tab, pane.id));
-  const host = unpinned.find((pane) => pane.target === null) ?? unpinned[0];
-  if (host) {
-    return updateTab(layout, tab.id, (current) =>
-      withLayout(current, setPaneTarget(current, host.id, target).root, host.id),
-    );
-  }
-  if (listPanes(tab.root).length >= MAX_PANES_PER_TAB) {
-    return addTab(layout, createTab(newId, target));
-  }
-  const added: WorkspacePane = { kind: "pane", id: newId(), target };
-  const root = placeBeside(tab.root, focused.id, added, "right", newId);
-  return root === null
-    ? layout
-    : updateTab(layout, tab.id, (current) => withLayout(current, root, added.id));
+  return openWindow(layout, target, newId);
 }
 
 export function updateActiveTab(
@@ -624,23 +784,16 @@ export function splitHandles(
 }
 
 /**
- * Takes in a thread handed over by another window: focuses it where it is already shown, fills an
- * empty focused pane, splits beside the focused pane, or opens a tab when this one is full.
+ * Takes in a thread handed over by another app window: focuses it where it is already shown, fills
+ * an empty focused window, or opens it in a new window.
  */
 export function adoptThread(
   layout: WorkspaceLayout,
   target: ThreadRouteTarget,
   newId: () => string,
 ): WorkspaceLayout {
-  const key = targetKey(target);
-  for (const tab of layout.tabs) {
-    const shown = listPanes(tab.root).find((pane) => targetKey(pane.target) === key);
-    if (shown) {
-      return updateTab(activateTab(layout, tab.id), tab.id, (current) =>
-        focusPane(current, shown.id),
-      );
-    }
-  }
+  const shown = findWindow(layout, targetKey(target)!);
+  if (shown) return focusWindow(layout, shown.id);
   const tab = activeTab(layout);
   const focused = focusedPane(tab);
   if (focused.target === null) {
@@ -648,9 +801,5 @@ export function adoptThread(
       dropThread(current, target, focused.id, "center", newId),
     );
   }
-  if (listPanes(tab.root).length >= MAX_PANES_PER_TAB)
-    return addTab(layout, createTab(newId, target));
-  return updateTab(layout, tab.id, (current) =>
-    dropThread(current, target, focused.id, "right", newId),
-  );
+  return openWindow(layout, target, newId);
 }
