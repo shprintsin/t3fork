@@ -11,21 +11,26 @@ import {
   applyRouteTarget,
   closePane,
   closeTab,
+  closeWindow,
   createLayout,
+  createScreen,
   createTab,
   cycleTab,
   dropPane,
   dropThread,
   focusPane,
+  focusWindow,
   listPanes,
   MAX_PANES_PER_TAB,
   minimizedPanes,
   minimizePane,
+  openWindow,
   paneRects,
   resizeFocusedPane,
   resizeSplit,
   splitPane,
   swapPanes,
+  swapWindows,
   isPanePinned,
   togglePanePin,
   toggleZoom,
@@ -214,31 +219,45 @@ describe("route sync", () => {
 });
 
 describe("adopting a thread from another window", () => {
-  it("fills an empty focused pane, then splits beside the focused pane", () => {
+  it("fills an empty focused window, then takes the next slot", () => {
     const newId = ids();
     let layout = createLayout(newId);
     layout = adoptThread(layout, thread("x"), newId);
-    expect(listPanes(activeTab(layout).root).map((pane) => pane.target)).toEqual([thread("x")]);
+    expect(listPanes(activeTab(layout).root).map((pane) => pane.target)).toEqual([
+      thread("x"),
+      null,
+      null,
+      null,
+    ]);
     layout = adoptThread(layout, thread("y"), newId);
     const tab = activeTab(layout);
-    expect(listPanes(tab.root).map((pane) => pane.target)).toEqual([thread("x"), thread("y")]);
+    expect(listPanes(tab.root).map((pane) => pane.target)).toEqual([
+      thread("x"),
+      thread("y"),
+      null,
+      null,
+    ]);
     expect(listPanes(tab.root).find((pane) => pane.id === tab.focusedPaneId)?.target).toEqual(
       thread("y"),
     );
   });
 
-  it("opens a new tab instead of replacing a thread when the tab is full", () => {
+  it("opens a new screen at the end when the last one is full", () => {
     const newId = ids();
     let layout = createLayout(newId);
-    for (let index = 0; index < MAX_PANES_PER_TAB; index++) {
+    for (let index = 0; index < 4; index++) {
       layout = adoptThread(layout, thread(`t${index}`), newId);
     }
     const full = activeTab(layout);
-    expect(listPanes(full.root)).toHaveLength(MAX_PANES_PER_TAB);
     layout = adoptThread(layout, thread("x"), newId);
     expect(layout.tabs).toHaveLength(2);
     expect(layout.tabs[0]).toBe(full);
-    expect(listPanes(activeTab(layout).root).map((pane) => pane.target)).toEqual([thread("x")]);
+    expect(listPanes(activeTab(layout).root).map((pane) => pane.target)).toEqual([
+      thread("x"),
+      null,
+      null,
+      null,
+    ]);
   });
 
   it("focuses the thread where it is already shown, even in another tab", () => {
@@ -250,6 +269,33 @@ describe("adopting a thread from another window", () => {
       1,
     );
     expect(activeTab(layout).focusedPaneId).toBe(paneIds(tab)[0]);
+  });
+});
+
+describe("windows", () => {
+  it("empties a closed window's slot, and closes a screen left with none", () => {
+    const newId = ids();
+    let layout = openWindow(createLayout(newId), thread("a"), newId);
+    layout = openWindow(layout, thread("b"), newId);
+    const [a, b] = paneIds(activeTab(layout));
+    const closed = closeWindow(activeTab(layout), b!)!;
+    expect(paneIds(closed)).toHaveLength(4);
+    expect(closed.focusedPaneId).toBe(a);
+    expect(listPanes(closed.root).filter((pane) => pane.target !== null)).toHaveLength(1);
+    expect(closeWindow(closed, a!)).toBeNull();
+  });
+
+  it("trades windows across screens and focuses one on its own screen", () => {
+    const newId = ids();
+    const first = createScreen(newId, thread("a"));
+    const second = createScreen(newId, thread("b"));
+    const [a] = paneIds(first);
+    const [b] = paneIds(second);
+    let layout: WorkspaceLayout = { tabs: [first, second], activeTabId: first.id };
+    layout = swapWindows(layout, a!, b!);
+    expect(paneIds(layout.tabs[0]!)[0]).toBe(b);
+    expect(layout.tabs[0]!.focusedPaneId).toBe(b);
+    expect(focusWindow(layout, a!).activeTabId).toBe(second.id);
   });
 });
 
@@ -333,26 +379,14 @@ describe("pinned panes", () => {
     expect(targetOf(layout, host)).toEqual(thread("x"));
   });
 
-  it("splits beside a lone pinned pane, and opens a tab when the pinned tab is full", () => {
+  it("keeps a window's thread and opens the navigation in the next window", () => {
     const newId = ids();
-    let tab = createTab(newId, thread("a"));
-    const [a] = paneIds(tab);
-    tab = togglePanePin(tab, a!);
-    let layout = applyRouteTarget({ tabs: [tab], activeTabId: tab.id }, thread("x"), newId);
-    expect(paneIds(activeTab(layout))).toHaveLength(2);
+    const screen = createScreen(newId, thread("a"));
+    const [a, next] = paneIds(screen);
+    const layout = applyRouteTarget({ tabs: [screen], activeTabId: screen.id }, thread("x"), newId);
     expect(targetOf(layout, a!)).toEqual(thread("a"));
-    expect(targetOf(layout, activeTab(layout).focusedPaneId)).toEqual(thread("x"));
-
-    let full = createTab(newId, thread("a"));
-    const [first] = paneIds(full);
-    while (paneIds(full).length < MAX_PANES_PER_TAB) {
-      full = splitPane(full, full.focusedPaneId, "row", newId);
-    }
-    for (const paneId of paneIds(full)) full = togglePanePin(full, paneId);
-    full = focusPane(full, first!);
-    layout = applyRouteTarget({ tabs: [full], activeTabId: full.id }, thread("x"), newId);
-    expect(layout.tabs).toHaveLength(2);
-    expect(targetOf(layout, activeTab(layout).focusedPaneId)).toEqual(thread("x"));
+    expect(activeTab(layout).focusedPaneId).toBe(next);
+    expect(targetOf(layout, next!)).toEqual(thread("x"));
   });
 
   it("keeps the pin through layout changes, drops it with the pane, and unpins", () => {

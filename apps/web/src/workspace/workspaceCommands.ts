@@ -56,7 +56,13 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
     router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
     !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
     !isCommandPaletteOpen();
-  const removeSwipe = installTabSwipe((step) => store().cycleTab(step), when);
+  const removeSwipe = installTabSwipe(
+    (step) => {
+      if (!store().overview) store().stepScreen(step);
+    },
+    (zoomOut) => store().setOverview(zoomOut),
+    when,
+  );
   const removeCommands = registerCommands(
     {
       "pane.splitRight": split("row"),
@@ -88,9 +94,10 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
       ...focusNumbered,
       "composer.focus": run(() => focusComposer(activeTab(store()).focusedPaneId)),
       "notes.toggle": run(() => useNotesStore.getState().toggle()),
-      "tab.new": run(() => store().newTab()),
-      "tab.next": run(() => store().cycleTab(1)),
-      "tab.previous": run(() => store().cycleTab(-1)),
+      "tab.new": run(() => store().newWindow()),
+      "tab.next": run(() => store().stepScreen(1)),
+      "tab.previous": run(() => store().stepScreen(-1)),
+      "tab.overview": run(() => store().setOverview(!store().overview)),
     },
     { when },
   );

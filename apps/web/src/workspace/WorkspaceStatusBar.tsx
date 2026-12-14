@@ -15,7 +15,10 @@ export function WorkspaceStatusBar() {
   const tab = useWorkspaceLayoutStore(activeTab);
   const target = focusedPane(tab).target;
   const shell = useQuietThreadShell(target?.kind === "server" ? target.threadRef : null);
-  const paneCount = listPanes(tab.root).length;
+  const windowCount = tabs.reduce(
+    (count, screen) => count + listPanes(screen.root).filter((pane) => pane.target).length,
+    0,
+  );
   return (
     <footer
       data-workspace-status-bar
@@ -28,9 +31,10 @@ export function WorkspaceStatusBar() {
       </span>
       {shell?.branch ? <span>⎇ {shell.branch}</span> : null}
       <span>
-        {gt`${paneCount} panes`} · {gt`tab ${tabs.indexOf(tab) + 1}/${tabs.length}`}
+        {gt`${windowCount} windows`} · {gt`screen ${tabs.indexOf(tab) + 1}/${tabs.length}`}
       </span>
       <span className="flex-1" />
+      <span>{gt`Ctrl+Alt+O all windows`}</span>
       <span>{gt`Ctrl+Ins prompt`}</span>
       <span>{gt`Ctrl+Alt+M notes`}</span>
     </footer>

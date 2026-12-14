@@ -9,29 +9,34 @@ import type { ThreadRouteTarget } from "../threadRoutes";
 import {
   activateTab,
   activeTab,
-  addTab,
   adjacentPane,
+  asScreen,
   adoptThread,
   applyRouteTarget,
-  closePane,
   closeTab,
+  closeWindow,
   createLayout,
-  createTab,
-  cycleTab,
   dropPane,
   dropThread,
   focusPane,
+  focusWindow,
+  isPaneColor,
   minimizePane,
   moveTab,
+  openWindow,
   resizeFocusedPane,
   resizeSplit,
+  setPaneColor,
   splitPane,
+  stepTab,
   swapPanes,
+  swapWindows,
   togglePanePin,
   toggleZoom,
   unshareSplit,
   visibleRoot,
   updateActiveTab,
+  type PaneColor,
   type PaneDirection,
   type PaneDropZone,
   type SplitDirection,
@@ -58,12 +63,19 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   toggleZoom: () => void;
   minimizePane: (paneId: string) => void;
   togglePanePin: (paneId: string) => void;
-  newTab: () => void;
+  setPaneColor: (paneId: string, color: PaneColor | null) => void;
+  newWindow: () => void;
   closeTab: (tabId: string) => void;
   activateTab: (tabId: string) => void;
-  cycleTab: (step: 1 | -1) => void;
+  stepScreen: (step: 1 | -1) => void;
   moveTab: (tabId: string, toIndex: number) => void;
   adoptThread: (target: ThreadRouteTarget) => void;
+  /** Every screen at once, shrunk, to pick a window or move one to another slot. */
+  overview: boolean;
+  setOverview: (open: boolean) => void;
+  /** Opens the window's screen and focuses it; closes the overview. */
+  pickWindow: (paneId: string) => void;
+  swapWindows: (paneId: string, otherId: string) => void;
 }
 
 const isThreadRef = Schema.is(ScopedThreadRef);
@@ -78,7 +90,9 @@ export function isTarget(value: unknown): value is ThreadRouteTarget | null {
 function isNode(value: unknown): value is WorkspaceNode {
   const node = value as WorkspaceNode | undefined;
   if (!node || typeof node.id !== "string") return false;
-  if (node.kind === "pane") return isTarget(node.target);
+  if (node.kind === "pane") {
+    return isTarget(node.target) && (node.color === undefined || isPaneColor(node.color));
+  }
   return (
     node.kind === "split" &&
     (node.direction === "row" || node.direction === "column") &&
@@ -133,20 +147,21 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
           ),
         ),
       closePane: (paneId) =>
-        set((state) => updateActiveTab(state, (tab) => closePane(tab, paneId), randomUUID)),
+        set((state) => updateActiveTab(state, (tab) => closeWindow(tab, paneId), randomUUID)),
       focusPane: (paneId) =>
         set((state) => updateActiveTab(state, (tab) => focusPane(tab, paneId), randomUUID)),
       focusAdjacentPane: (direction) =>
-        set((state) =>
-          updateActiveTab(
-            state,
-            (tab) => {
-              const paneId = adjacentPane(tab, tab.focusedPaneId, direction);
-              return paneId === null ? tab : focusPane(tab, paneId);
-            },
-            randomUUID,
-          ),
-        ),
+        set((state) => {
+          const tab = activeTab(state);
+          const paneId = adjacentPane(tab, tab.focusedPaneId, direction);
+          if (paneId !== null)
+            return updateActiveTab(state, (current) => focusPane(current, paneId), randomUUID);
+          // Past a screen's side edge, focus goes on to the next screen.
+          if (direction === "left" || direction === "right") {
+            return stepTab(state, direction === "right" ? 1 : -1);
+          }
+          return state;
+        }),
       resizeSplit: (splitId, ratio) =>
         set((state) =>
           updateActiveTab(state, (tab) => resizeSplit(tab, splitId, ratio), randomUUID),
@@ -199,21 +214,34 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
         set((state) => updateActiveTab(state, (tab) => minimizePane(tab, paneId), randomUUID)),
       togglePanePin: (paneId) =>
         set((state) => updateActiveTab(state, (tab) => togglePanePin(tab, paneId), randomUUID)),
-      newTab: () => set((state) => addTab(state, createTab(randomUUID))),
+      setPaneColor: (paneId, color) =>
+        set((state) =>
+          updateActiveTab(state, (tab) => setPaneColor(tab, paneId, color), randomUUID),
+        ),
+      newWindow: () => set((state) => openWindow(state, null, randomUUID)),
       closeTab: (tabId) => set((state) => closeTab(state, tabId, randomUUID)),
       activateTab: (tabId) => set((state) => activateTab(state, tabId)),
-      cycleTab: (step) => set((state) => cycleTab(state, step)),
+      stepScreen: (step) => set((state) => stepTab(state, step)),
       moveTab: (tabId, toIndex) => set((state) => moveTab(state, tabId, toIndex)),
       adoptThread: (target) => set((state) => adoptThread(state, target, randomUUID)),
+      overview: false,
+      setOverview: (overview) => set({ overview }),
+      pickWindow: (paneId) => set((state) => ({ ...focusWindow(state, paneId), overview: false })),
+      swapWindows: (paneId, otherId) => set((state) => swapWindows(state, paneId, otherId)),
     }),
     {
       name: workspaceLayoutStorageKey("t3fork:workspace-layout:v1"),
       storage: createJSONStorage(() => resolveStorage(workspaceLayoutStorage())),
       version: 1,
       partialize: ({ tabs, activeTabId }) => ({ tabs, activeTabId }),
+      // Tabs saved before screens held a single pane; each becomes a screen with it in slot one.
       merge: (persisted, current) =>
         isLayout(persisted)
-          ? { ...current, tabs: persisted.tabs, activeTabId: persisted.activeTabId }
+          ? {
+              ...current,
+              tabs: persisted.tabs.map((tab) => asScreen(tab, randomUUID)),
+              activeTabId: persisted.activeTabId,
+            }
           : current,
     },
   ),
