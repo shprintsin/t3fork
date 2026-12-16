@@ -2636,6 +2636,14 @@ code {
   min-height: calc(1lh + 0.5rem);
 }
 
+/* Once the prompt has text, only the send button stays beside it, so the text gets the row. */
+[data-composer-typing] [data-composer-attach],
+[data-composer-typing] [data-chat-composer-footer-controls],
+[data-composer-typing] [data-composer-compact-toggle],
+[data-composer-typing] [data-composer-speech-start] {
+  display: none;
+}
+
 /* Small, truncated model name so the picker fits on the prompt's row. */
 [data-compact-composer="collapsed"] [data-chat-provider-model-picker] {
   min-width: 0;

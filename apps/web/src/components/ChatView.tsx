@@ -364,6 +364,7 @@ import { useOpenFavoriteEditorShortcut } from "./chat/OpenInPickerShortcut";
 import {
   PanelLayoutControls,
   type PanelLayoutControlsProps,
+  RightPanelCloseControl,
   RightPanelMaximizeControl,
   ThreadPanelHeaderControl,
   WorkspaceTitlebarControls,
@@ -4595,6 +4596,7 @@ export default function ChatView(props: ChatViewProps) {
             <ChatRightPanel
               ref={rightPanelTabsRef}
               sheet={shouldUsePlanSidebarSheet}
+              docked={rightPanelDockSlot !== null}
               workspaceLayoutElement={
                 rightPanelDockSlot === null ? workspaceLayoutElement : (rightPanelDock?.row ?? null)
               }
@@ -4606,7 +4608,9 @@ export default function ChatView(props: ChatViewProps) {
               getShortcutContext={getShortcutContextStable}
               maximized={rightPanelMaximized}
               layoutControls={
-                rightPanelOpen ? (
+                rightPanelDockSlot !== null && !shouldUsePlanSidebarSheet ? (
+                  <RightPanelCloseControl onClose={closePreviewPanelStable} />
+                ) : rightPanelOpen ? (
                   <div className="mr-px flex items-center gap-1">
                     <RightPanelMaximizeControl
                       maximized={rightPanelMaximized}

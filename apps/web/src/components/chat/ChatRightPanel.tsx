@@ -5,6 +5,8 @@ import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
 type ChatRightPanelProps = Omit<RightPanelTabsProps, "mode" | "inlineSize" | "maximized"> & {
   readonly sheet: boolean;
   readonly maximized: boolean;
+  /** Lies over the windows of a split tab, below the title bar, with its own controls. */
+  readonly docked: boolean;
   readonly workspaceLayoutElement: HTMLElement | null;
   readonly widthStorageKey: string;
   readonly sheetAnimationDurationMs: number;
@@ -24,6 +26,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     sheetAnimationDurationMs,
     onCloseSheet,
     maximized,
+    docked,
     layoutControls,
     ...tabs
   } = props;
@@ -32,7 +35,15 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     widthStorageKey,
   });
   if (!sheet) {
-    return <RightPanelTabs {...tabs} mode="inline" maximized={maximized} inlineSize={inlineSize} />;
+    return (
+      <RightPanelTabs
+        {...tabs}
+        mode="inline"
+        maximized={maximized}
+        inlineSize={inlineSize}
+        {...(docked ? { docked, layoutControls } : {})}
+      />
+    );
   }
   return (
     <RightPanelSheet

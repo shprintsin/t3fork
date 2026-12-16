@@ -4,6 +4,7 @@ import {
   SquareMenuIcon,
   Maximize2Icon,
   Minimize2Icon,
+  XIcon,
 } from "lucide-react";
 import { useGT } from "gt-react";
 import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
@@ -14,6 +15,7 @@ import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted } from "../ui/sidebar";
+import { Button } from "../ui/button";
 import { Toggle } from "../ui/toggle";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { preloadThreadTerminalDrawer } from "../PersistentThreadTerminals";
@@ -202,6 +204,30 @@ export const RightPanelMaximizeControl = memo(function RightPanelMaximizeControl
     />
   );
 });
+
+/** Closes the right panel and every tab in view at once; the tabs come back with it. */
+export function RightPanelCloseControl({ onClose }: { onClose: () => void }) {
+  const gt = useGT();
+  const label = gt`Close panel`;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          className="shrink-0"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          data-right-panel-close
+          onClick={onClose}
+        >
+          <XIcon className="size-4" />
+        </Button>
+      }
+      label={label}
+      side="bottom"
+    />
+  );
+}
 
 /** The thread panel toggle on a header whose right side the inline right panel covers. */
 export function ThreadPanelHeaderControl(props: PanelLayoutControlsProps) {
