@@ -844,7 +844,8 @@ export function WorkspacePanes({
           ref={stage}
           data-workspace-overview={showOverview || undefined}
           className={cn(
-            "relative min-h-0 min-w-0 flex-1 overflow-hidden",
+            // Isolated, so window rings and buttons stay under the docked panel.
+            "relative isolate min-h-0 min-w-0 flex-1 overflow-hidden",
             showOverview && "bg-sidebar",
           )}
         >

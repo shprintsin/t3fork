@@ -4317,6 +4317,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             data-compact-composer={
               compactComposerCollapsed ? "collapsed" : compactComposer ? "expanded" : undefined
             }
+            data-composer-typing={compactComposerCollapsed && prompt.length > 0 ? "" : undefined}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
