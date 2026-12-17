@@ -23622,6 +23622,7 @@
   "4e993018bf05c173": "Fäst panel",
   "02da466cb30c441b": "Fäst panel: trådar du öppnar hamnar i en annan panel",
   "3479b6954b7c2cb5": "Tom fönsterruta",
+  "05b30b7eb368f7a2": ["Återställ ", ["title"], ", ", ["status"]],
   "fb451f7b6ea0f82a": ["Återställ ", ["title"]],
   "12f29c4337365582": "Öppna fönster",
   "71af5e044a615e2b": ["Skärm ", ["number"]],

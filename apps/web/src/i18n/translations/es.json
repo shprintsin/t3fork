@@ -23785,6 +23785,7 @@
   "4e993018bf05c173": "Fijar panel",
   "02da466cb30c441b": "Fijar panel: los hilos que abras van a otro panel",
   "3479b6954b7c2cb5": "Panel vacío",
+  "05b30b7eb368f7a2": ["Restaurar ", ["title"], ", ", ["status"]],
   "fb451f7b6ea0f82a": ["Restaurar ", ["title"]],
   "12f29c4337365582": "Abrir ventana",
   "71af5e044a615e2b": ["Pantalla ", ["number"]],

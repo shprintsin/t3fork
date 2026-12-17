@@ -23483,6 +23483,7 @@
   "4e993018bf05c173": "Pin pane",
   "02da466cb30c441b": "Pin pane: threads you open go to another pane",
   "3479b6954b7c2cb5": "Empty pane",
+  "05b30b7eb368f7a2": ["Restore ", ["title"], ", ", ["status"]],
   "fb451f7b6ea0f82a": ["Restore ", ["title"]],
   "12f29c4337365582": "Open window",
   "71af5e044a615e2b": ["Screen ", ["number"]],

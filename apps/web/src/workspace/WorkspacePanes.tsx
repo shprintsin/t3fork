@@ -21,7 +21,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
-import { usePaneJumpHintsVisible } from "../components/Sidebar.logic";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { resolveThreadLastVisitedAt, usePaneJumpHintsVisible } from "../components/Sidebar.logic";
+import { resolveSidebarThreadStatus, TopStatusIcon } from "../components/sidebar/SidebarThreadRow";
+import { useUiStateStore } from "../uiStateStore";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { Button } from "../components/ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
@@ -419,13 +422,35 @@ function MinimizedPaneButton({ pane }: { pane: WorkspacePane }) {
       : target.kind === "draft"
         ? gt`New thread`
         : (shell?.title ?? gt`Thread`);
+  const threadKey = target?.kind === "server" ? scopedThreadKey(target.threadRef) : null;
+  const localLastVisitedAt = useUiStateStore((state) =>
+    threadKey === null ? undefined : state.threadLastVisitedAtById[threadKey],
+  );
+  // The sidebar's status, so a minimized agent shows when it works and when it has news.
+  const topStatus =
+    shell === null
+      ? null
+      : resolveSidebarThreadStatus(
+          shell,
+          resolveThreadLastVisitedAt(shell.lastVisitedAt, localLastVisitedAt),
+          null,
+          gt,
+        ).topStatus;
   return (
     <button
       type="button"
-      aria-label={gt`Restore ${{ title }}`}
+      aria-label={
+        topStatus
+          ? gt`Restore ${{ title }}, ${{ status: topStatus.label }}`
+          : gt`Restore ${{ title }}`
+      }
       onClick={() => focusPane(pane.id)}
-      className="flex max-w-64 min-w-0 shrink-0 items-center gap-2 border-r px-3 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+      className={cn(
+        "flex max-w-64 min-w-0 shrink-0 items-center gap-2 border-r px-3 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
+        topStatus?.icon === "done" && "text-foreground",
+      )}
     >
+      {topStatus ? <TopStatusIcon icon={topStatus.icon} className={topStatus.className} /> : null}
       <span className="truncate">{title}</span>
       <PlusIcon aria-hidden className="size-3.5 shrink-0" />
     </button>

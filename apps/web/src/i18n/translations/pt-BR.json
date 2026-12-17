@@ -23794,6 +23794,7 @@
   "4e993018bf05c173": "Fixar painel",
   "02da466cb30c441b": "Fixar painel: as conversas que você abrir vão para outro painel",
   "3479b6954b7c2cb5": "Painel vazio",
+  "05b30b7eb368f7a2": ["Restaurar ", ["title"], ", ", ["status"]],
   "fb451f7b6ea0f82a": ["Restaurar ", ["title"]],
   "12f29c4337365582": "Abrir janela",
   "71af5e044a615e2b": ["Tela ", ["number"]],

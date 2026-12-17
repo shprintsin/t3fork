@@ -23848,6 +23848,7 @@
   "4e993018bf05c173": "Bereich anheften",
   "02da466cb30c441b": "Bereich anheften: Geöffnete Threads erscheinen in einem anderen Bereich",
   "3479b6954b7c2cb5": "Leerer Bereich",
+  "05b30b7eb368f7a2": ["Wiederherstellen: ", ["title"], ", ", ["status"]],
   "fb451f7b6ea0f82a": ["Wiederherstellen: ", ["title"]],
   "12f29c4337365582": "Fenster öffnen",
   "71af5e044a615e2b": ["Bildschirm ", ["number"]],

@@ -23893,6 +23893,7 @@
   "4e993018bf05c173": "Épingler le panneau",
   "02da466cb30c441b": "Épingler le panneau : les fils ouverts vont dans un autre panneau",
   "3479b6954b7c2cb5": "Volet vide",
+  "05b30b7eb368f7a2": ["Restaurer ", ["title"], ", ", ["status"]],
   "fb451f7b6ea0f82a": ["Restaurer ", ["title"]],
   "12f29c4337365582": "Ouvrir la fenêtre",
   "71af5e044a615e2b": ["Écran ", ["number"]],
