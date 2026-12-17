@@ -125,3 +125,10 @@
   outline: 1px solid var(--color-primary);
   outline-offset: -1px;
 }
+
+/* While a "new thread" button is dragged onto the windows. */
+[data-new-thread-drag],
+[data-new-thread-drag] * {
+  cursor: grabbing !important;
+  user-select: none;
+}

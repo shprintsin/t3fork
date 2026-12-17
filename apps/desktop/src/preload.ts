@@ -152,7 +152,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     return () => ipcRenderer.removeListener(IpcChannels.TRACKPAD_SCROLL_END_CHANNEL, handler);
   },
   revealWindow: () => ipcRenderer.invoke(IpcChannels.REVEAL_WINDOW_CHANNEL),
-  openPaneWindow: (route) => ipcRenderer.invoke(IpcChannels.OPEN_PANE_WINDOW_CHANNEL, route),
+  openPaneWindow: (route, at) =>
+    ipcRenderer.invoke(IpcChannels.OPEN_PANE_WINDOW_CHANNEL, at ? { route, at } : { route }),
   allowThreadPopout: (name) => ipcRenderer.invoke(IpcChannels.ALLOW_THREAD_POPOUT_CHANNEL, name),
   revealThreadPopout: (name) => ipcRenderer.invoke(IpcChannels.REVEAL_THREAD_POPOUT_CHANNEL, name),
   getPrimaryPasteEnabled: () => primaryPasteEnabled,

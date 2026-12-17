@@ -253,7 +253,27 @@ function updateTab(
  * A layout change ends the zoom, so a new or moved pane is never hidden behind it. The focused
  * pane is never minimized, so focusing a minimized pane restores it.
  */
-function withLayout(tab: WorkspaceTab, root: WorkspaceNode, focusedPaneId: string): WorkspaceTab {
+/** Windows that share a screen take colors no other window there has, so each one stands out. */
+function colorPanes(root: WorkspaceNode): WorkspaceNode {
+  const panes = listPanes(root);
+  if (panes.length < 2 || panes.every((pane) => pane.color !== undefined)) return root;
+  const taken = new Set(panes.flatMap((pane) => (pane.color === undefined ? [] : [pane.color])));
+  const free = (Object.keys(PANE_COLORS) as PaneColor[]).filter((color) => !taken.has(color));
+  return (
+    mapNode(root, (node) => {
+      if (node.kind !== "pane" || node.color !== undefined) return node;
+      const color = free.shift();
+      return color === undefined ? node : { ...node, color };
+    }) ?? root
+  );
+}
+
+function withLayout(
+  tab: WorkspaceTab,
+  layoutRoot: WorkspaceNode,
+  focusedPaneId: string,
+): WorkspaceTab {
+  const root = colorPanes(layoutRoot);
   const minimizedPaneIds = (tab.minimizedPaneIds ?? []).filter(
     (paneId) => paneId !== focusedPaneId && findPane(root, paneId) !== null,
   );
@@ -404,6 +424,26 @@ export function dropThread(
     return withLayout(tab, root, targetId);
   }
   const added: WorkspacePane = { kind: "pane", id: newId(), target };
+  const root = placeBeside(tab.root, targetId, added, zone, newId);
+  return root === null ? tab : withLayout(tab, root, added.id);
+}
+
+/**
+ * Makes room for a thread about to open where a "new thread" button was dropped: an empty pane
+ * beside the edge, or the target pane emptied for the center or when the tab is full. Focused,
+ * so the opening thread lands in it.
+ */
+export function emptyPaneAt(
+  tab: WorkspaceTab,
+  targetId: string,
+  zone: PaneDropZone,
+  newId: () => string,
+): WorkspaceTab {
+  if (findPane(tab.root, targetId) === null) return tab;
+  if (zone === "center" || listPanes(tab.root).length >= MAX_PANES_PER_TAB) {
+    return withLayout(tab, setPaneTarget(tab, targetId, null).root, targetId);
+  }
+  const added: WorkspacePane = { kind: "pane", id: newId(), target: null };
   const root = placeBeside(tab.root, targetId, added, zone, newId);
   return root === null ? tab : withLayout(tab, root, added.id);
 }

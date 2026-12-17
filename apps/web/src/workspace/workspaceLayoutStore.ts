@@ -18,6 +18,7 @@ import {
   createLayout,
   dropPane,
   dropThread,
+  emptyPaneAt,
   focusPane,
   focusWindow,
   isPaneColor,
@@ -60,6 +61,8 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   swapPanes: (paneId: string, otherId: string) => void;
   dropPane: (paneId: string, targetId: string, zone: PaneDropZone) => void;
   dropThread: (target: ThreadRouteTarget, targetId: string, zone: PaneDropZone) => void;
+  /** An empty, focused pane at a drop, for a new thread to open in. */
+  emptyPaneAt: (targetId: string, zone: PaneDropZone) => void;
   toggleZoom: () => void;
   minimizePane: (paneId: string) => void;
   togglePanePin: (paneId: string) => void;
@@ -208,6 +211,10 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
             (tab) => dropThread(tab, target, targetId, zone, randomUUID),
             randomUUID,
           ),
+        ),
+      emptyPaneAt: (targetId, zone) =>
+        set((state) =>
+          updateActiveTab(state, (tab) => emptyPaneAt(tab, targetId, zone, randomUUID), randomUUID),
         ),
       toggleZoom: () => set((state) => updateActiveTab(state, toggleZoom, randomUUID)),
       minimizePane: (paneId) =>

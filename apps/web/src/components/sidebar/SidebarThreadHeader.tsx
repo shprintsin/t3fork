@@ -4,6 +4,7 @@ import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -20,6 +21,8 @@ export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
+  /** Starts dragging the button onto a window, to choose where the new thread opens. */
+  onNewThreadPointerDown?: ((event: ReactPointerEvent<HTMLElement>) => void) | undefined;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
   newThreadInProjectShortcutLabel: string | null | undefined;
@@ -38,6 +41,7 @@ export function SidebarThreadHeader({
   hasProjects,
   projectScope,
   onNewThread,
+  onNewThreadPointerDown,
   newThreadDisabled,
   newThreadShortcutLabel,
   newThreadInProjectShortcutLabel,
@@ -133,14 +137,21 @@ export function SidebarThreadHeader({
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={
-            showNewThreadInProjectHint ? (
+            showNewThreadInProjectHint || onNewThreadPointerDown ? (
               <span className="flex flex-col gap-0.5">
                 <span>{newThreadLabel}</span>
-                <span className="text-muted-foreground">
-                  {newThreadInProjectShortcutLabel
-                    ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
-                    : gt`New thread in current project: Shift+click`}
-                </span>
+                {showNewThreadInProjectHint ? (
+                  <span className="text-muted-foreground">
+                    {newThreadInProjectShortcutLabel
+                      ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
+                      : gt`New thread in current project: Shift+click`}
+                  </span>
+                ) : null}
+                {onNewThreadPointerDown ? (
+                  <span className="text-muted-foreground">
+                    {gt`Drag onto a window to choose where it opens`}
+                  </span>
+                ) : null}
               </span>
             ) : (
               newThreadLabel
@@ -148,6 +159,7 @@ export function SidebarThreadHeader({
           }
           disabled={newThreadDisabled}
           onClick={onNewThread}
+          onPointerDown={newThreadDisabled ? undefined : onNewThreadPointerDown}
         >
           <SquarePenIcon />
         </SidebarHeaderIconButton>

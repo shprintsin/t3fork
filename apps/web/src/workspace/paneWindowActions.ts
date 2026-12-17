@@ -32,10 +32,10 @@ export function canPopOutPane(pane: WorkspacePane): boolean {
 }
 
 /** Moves a pane's thread into a new window; the focused pane when no pane is named. */
-export async function popOutPane(paneId?: string): Promise<void> {
+export async function popOutPane(paneId?: string, at?: { x: number; y: number }): Promise<void> {
   const pane = paneInActiveTab(paneId);
   if (pane === null || !canMovePaneToWindow(pane.target)) return;
-  const opened = await openThreadInNewWindow(pane.target).catch(() => false);
+  const opened = await openThreadInNewWindow(pane.target, at).catch(() => false);
   if (!opened) {
     const m = await getMessages();
     toastManager.add({ type: "error", title: m(msg("Could not open a new window.")) });

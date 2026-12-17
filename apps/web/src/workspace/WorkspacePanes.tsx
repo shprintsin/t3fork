@@ -225,10 +225,10 @@ function PaneColorButton({ pane }: { pane: WorkspacePane }) {
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={gt`Title color`}
+        aria-label={gt`Window color`}
         render={<Button variant="ghost-muted" size="icon-xs" />}
       >
-        <span aria-hidden className="size-2.5" style={{ background: paneColorValue(pane.color) }} />
+        <span aria-hidden className="size-3" style={{ background: paneColorValue(pane.color) }} />
       </PopoverTrigger>
       <PopoverPopup side="bottom" align="end">
         <div className="grid grid-cols-4 gap-1.5">
@@ -567,7 +567,10 @@ function WorkspaceScreen({
   const showNumbers = interactive && hintsVisible && shownPanes.length > 1;
   const full = { x: 0, y: 0, width: 1, height: 1 };
 
-  /** A pane's header drags it like a window: drop it beside another pane's edge, or on it to swap. */
+  /**
+   * A pane's header drags it like a window: drop it beside another pane's edge, or on it to swap.
+   * Dropped outside the app, it opens in its own window there, such as on another monitor.
+   */
   const onHeaderPointerDown = (paneId: string, event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || shownPanes.length < 2 || !startsHeaderDrag(event.target)) return;
     const origin = { x: event.clientX, y: event.clientY };
@@ -588,11 +591,21 @@ function WorkspaceScreen({
       window.removeEventListener("pointercancel", finish);
       if (!dragging) return;
       swallowNextClick();
+      const outside =
+        end.clientX < 0 ||
+        end.clientY < 0 ||
+        end.clientX >= window.innerWidth ||
+        end.clientY >= window.innerHeight;
       const drop =
-        end.type === "pointerup" ? paneDropAt({ x: end.clientX, y: end.clientY }, paneId) : null;
+        end.type === "pointerup" && !outside
+          ? paneDropAt({ x: end.clientX, y: end.clientY }, paneId)
+          : null;
       setPaneDropHint(null);
       setDraggingPaneId(null);
       if (drop) dropPane(paneId, drop.paneId, drop.zone);
+      if (end.type === "pointerup" && outside) {
+        void popOutPane(paneId, { x: end.screenX, y: end.screenY });
+      }
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", finish);
@@ -648,9 +661,10 @@ function WorkspaceScreen({
                     // Keeps this pane's fixed titlebar controls under the focused pane's sheets.
                     !foreground && "isolate",
                     hidden && "invisible",
+                    // Every window frames itself in its color; the focused one more strongly.
                     showFocus &&
-                      focused &&
-                      "after:pointer-events-none after:absolute after:inset-0 after:z-[45] after:ring-1 after:ring-(--pane-color) after:ring-inset after:content-['']",
+                      "after:pointer-events-none after:absolute after:inset-0 after:z-[45] after:ring-1 after:ring-(--pane-color)/45 after:ring-inset after:content-['']",
+                    showFocus && focused && "after:ring-2 after:ring-(--pane-color)",
                     draggingPaneId === pane.id && "opacity-50",
                   )}
                   style={

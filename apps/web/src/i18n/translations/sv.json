@@ -21451,6 +21451,7 @@
   "fb3e47fd490abb12": "Rensa trådsökningen",
   "dc86c8aff6df73a3": ["Ny tråd i aktuellt projekt: Shift+klick (", ["shortcut"], ")"],
   "632c589328065f7f": "Ny tråd i aktuellt projekt: Shift+klick",
+  "a37e5765e67faab6": "Dra till ett fönster för att välja var den öppnas",
   "0470729a34dd357e": [
     "Använder ",
     ["usage"],
@@ -23612,7 +23613,7 @@
   "5608a94dd87ebbae": "Lime",
   "2df2a81364669977": "Orange",
   "256236eb21e6d2d0": "Sten",
-  "c3bddcd3ae02310d": "Titelfärg",
+  "c120fed731e48fb0": "Fönsterfärg",
   "093a1ca618de0474": "Restore pane",
   "2ff48869ab7473e1": "Maximize pane",
   "5de0cd7d92f90532": "Flytta till nytt fönster",

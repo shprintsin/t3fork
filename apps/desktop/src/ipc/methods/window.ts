@@ -606,15 +606,18 @@ const PANE_WINDOW_ROUTE_MAX_LENGTH = 2_048;
 
 export const openPaneWindow = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.OPEN_PANE_WINDOW_CHANNEL,
-  payload: Schema.String.check(
-    Schema.isMaxLength(PANE_WINDOW_ROUTE_MAX_LENGTH),
-    // An in-app path only: the window must load the app itself, never another origin.
-    Schema.isPattern(/^\/(?!\/)[^#\\]*$/),
-  ),
+  payload: Schema.Struct({
+    route: Schema.String.check(
+      Schema.isMaxLength(PANE_WINDOW_ROUTE_MAX_LENGTH),
+      // An in-app path only: the window must load the app itself, never another origin.
+      Schema.isPattern(/^\/(?!\/)[^#\\]*$/),
+    ),
+    at: Schema.optionalKey(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+  }),
   result: Schema.Void,
-  handler: Effect.fn("desktop.ipc.window.openPaneWindow")(function* (route) {
+  handler: Effect.fn("desktop.ipc.window.openPaneWindow")(function* ({ route, at }) {
     const desktopWindow = yield* DesktopWindow.DesktopWindow;
-    yield* desktopWindow.openPaneWindow(route);
+    yield* desktopWindow.openPaneWindow(route, at);
   }),
 });
 

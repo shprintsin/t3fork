@@ -21295,6 +21295,7 @@
   "fb3e47fd490abb12": "Clear thread search",
   "dc86c8aff6df73a3": ["New thread in current project: Shift+click (", ["shortcut"], ")"],
   "632c589328065f7f": "New thread in current project: Shift+click",
+  "a37e5765e67faab6": "Drag onto a window to choose where it opens",
   "0470729a34dd357e": [
     "Using ",
     ["usage"],
@@ -23473,7 +23474,7 @@
   "5608a94dd87ebbae": "Lime",
   "2df2a81364669977": "Orange",
   "256236eb21e6d2d0": "Stone",
-  "c3bddcd3ae02310d": "Title color",
+  "c120fed731e48fb0": "Window color",
   "093a1ca618de0474": "Restore pane",
   "2ff48869ab7473e1": "Maximize pane",
   "5de0cd7d92f90532": "Move to new window",

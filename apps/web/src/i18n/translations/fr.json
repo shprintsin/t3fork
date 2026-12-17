@@ -21676,6 +21676,7 @@
   "fb3e47fd490abb12": "Effacer la recherche de fils",
   "dc86c8aff6df73a3": ["Nouveau fil dans le projet actuel : Shift+clic (", ["shortcut"], ")"],
   "632c589328065f7f": "Nouveau fil dans le projet actuel : Shift+clic",
+  "a37e5765e67faab6": "Faites-le glisser sur une fenêtre pour choisir où il s'ouvre",
   "0470729a34dd357e": [
     "Utilise ",
     ["usage"],
@@ -23883,7 +23884,7 @@
   "5608a94dd87ebbae": "Citron vert",
   "2df2a81364669977": "Orange",
   "256236eb21e6d2d0": "Pierre",
-  "c3bddcd3ae02310d": "Couleur du titre",
+  "c120fed731e48fb0": "Couleur de la fenêtre",
   "093a1ca618de0474": "Restore pane",
   "2ff48869ab7473e1": "Maximize pane",
   "5de0cd7d92f90532": "Déplacer dans une nouvelle fenêtre",

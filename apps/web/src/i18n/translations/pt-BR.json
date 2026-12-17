@@ -21584,6 +21584,7 @@
   "fb3e47fd490abb12": "Limpar pesquisa de threads",
   "dc86c8aff6df73a3": ["Nova thread no projeto atual: Shift+clique (", ["shortcut"], ")"],
   "632c589328065f7f": "Nova thread no projeto atual: Shift+clique",
+  "a37e5765e67faab6": "Arraste para uma janela para escolher onde ela abre",
   "0470729a34dd357e": [
     "Usando ",
     ["usage"],
@@ -23784,7 +23785,7 @@
   "5608a94dd87ebbae": "Lima",
   "2df2a81364669977": "Laranja",
   "256236eb21e6d2d0": "Pedra",
-  "c3bddcd3ae02310d": "Cor do título",
+  "c120fed731e48fb0": "Cor da janela",
   "093a1ca618de0474": "Restore pane",
   "2ff48869ab7473e1": "Maximize pane",
   "5de0cd7d92f90532": "Mover para uma nova janela",

@@ -141,7 +141,10 @@ export class DesktopWindow extends Context.Service<
   {
     readonly createMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     /** A further app window on an in-app route; each keeps its own pane layout. */
-    readonly openPaneWindow: (route: string) => Effect.Effect<void, DesktopWindowError>;
+    readonly openPaneWindow: (
+      route: string,
+      at?: { readonly x: number; readonly y: number },
+    ) => Effect.Effect<void, DesktopWindowError>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly activate: Effect.Effect<void, DesktopWindowError>;
@@ -282,6 +285,33 @@ export function resolveInitialMainWindowBounds(
     return persistedBounds;
   }
   return DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE;
+}
+
+/** A pane window dropped at a point opens with its title bar under it, on that point's display. */
+export function paneWindowBoundsAt(
+  at: { readonly x: number; readonly y: number } | undefined,
+  displays: readonly DisplayBounds[],
+): DisplayBounds | typeof DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE {
+  const size = DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE;
+  if (at === undefined) return size;
+  const display = displays.find(
+    (bounds) =>
+      at.x >= bounds.x &&
+      at.x < bounds.x + bounds.width &&
+      at.y >= bounds.y &&
+      at.y < bounds.y + bounds.height,
+  );
+  if (display === undefined) return size;
+  const width = Math.min(size.width, display.width);
+  const height = Math.min(size.height, display.height);
+  const clamp = (value: number, min: number, max: number) =>
+    Math.round(Math.min(Math.max(value, min), max));
+  return {
+    x: clamp(at.x - width / 2, display.x, display.x + display.width - width),
+    y: clamp(at.y - 16, display.y, display.y + display.height - height),
+    width,
+    height,
+  };
 }
 
 function buildConnectingSplashDataUrl(
@@ -484,6 +514,7 @@ export const make = Effect.gen(function* () {
   /** The main window, or a pane window on `paneRoute` that keeps no bounds and owns no app state. */
   const createWindow = Effect.fn("desktop.window.createWindow")(function* (
     paneRoute?: string,
+    paneAt?: { readonly x: number; readonly y: number },
   ): Effect.fn.Return<Option.Option<Electron.BrowserWindow>, DesktopWindowError> {
     if (yield* Ref.get(desktopState.quitting)) return Option.none();
     const isMain = paneRoute === undefined;
@@ -513,7 +544,7 @@ export const make = Effect.gen(function* () {
           }).pipe(Effect.as<readonly Electron.Rectangle[]>([]));
     const initialBounds = isMain
       ? resolveInitialMainWindowBounds(persistedBounds, displayBounds)
-      : DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE;
+      : paneWindowBoundsAt(paneAt, displayBounds);
     const restoredPersistedBounds = persistedBounds !== null && initialBounds === persistedBounds;
     if (
       isMain &&
@@ -1410,8 +1441,8 @@ export const make = Effect.gen(function* () {
 
   return DesktopWindow.of({
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
-    openPaneWindow: Effect.fn("desktop.window.openPaneWindow")(function* (route) {
-      const window = yield* createWindow(route);
+    openPaneWindow: Effect.fn("desktop.window.openPaneWindow")(function* (route, at) {
+      const window = yield* createWindow(route, at);
       if (Option.isSome(window)) yield* logWindowInfo("pane window created");
     }),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),

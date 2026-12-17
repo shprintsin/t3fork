@@ -21555,6 +21555,7 @@
   "fb3e47fd490abb12": "Borrar búsqueda de hilos",
   "dc86c8aff6df73a3": ["Nuevo hilo en el proyecto actual: Shift+clic (", ["shortcut"], ")"],
   "632c589328065f7f": "Nuevo hilo en el proyecto actual: Shift+clic",
+  "a37e5765e67faab6": "Arrástralo a una ventana para elegir dónde se abre",
   "0470729a34dd357e": [
     "Usa ",
     ["usage"],
@@ -23775,7 +23776,7 @@
   "5608a94dd87ebbae": "Lima",
   "2df2a81364669977": "Naranja",
   "256236eb21e6d2d0": "Piedra",
-  "c3bddcd3ae02310d": "Color del título",
+  "c120fed731e48fb0": "Color de la ventana",
   "093a1ca618de0474": "Restore pane",
   "2ff48869ab7473e1": "Maximize pane",
   "5de0cd7d92f90532": "Mover a una ventana nueva",

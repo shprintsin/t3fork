@@ -86,15 +86,20 @@ export function canMovePaneToWindow(target: ThreadRouteTarget | null): boolean {
  * Opens the thread in a new window and hands its pane over. Desktop opens a native window that can
  * be dragged to another monitor; a browser opens a window of its own.
  */
-export async function openThreadInNewWindow(target: ThreadRouteTarget | null): Promise<boolean> {
+export async function openThreadInNewWindow(
+  target: ThreadRouteTarget | null,
+  /** A screen point to open the window at, such as where a pane was dropped. */
+  at?: { x: number; y: number },
+): Promise<boolean> {
   if (!isServerTarget(target)) return false;
   const route = paneWindowRoute(target, randomUUID());
   const bridge = window.desktopBridge;
   if (bridge?.openPaneWindow) {
-    await bridge.openPaneWindow(route);
+    await bridge.openPaneWindow(route, at);
     return true;
   }
-  const opened = window.open(route, "_blank", "popup");
+  const features = at ? `popup,left=${Math.round(at.x)},top=${Math.round(at.y)}` : "popup";
+  const opened = window.open(route, "_blank", features);
   if (opened === null) return false;
   opened.opener = null;
   return true;
