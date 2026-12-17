@@ -2,6 +2,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   LayoutGridIcon,
+  MonitorUpIcon,
   NotebookPenIcon,
   PlusIcon,
 } from "lucide-react";
@@ -12,8 +13,10 @@ import { cn } from "../lib/utils";
 import { NotesDrawer } from "../notes/NotesDrawer";
 import { useNotesStore } from "../notes/notesStore";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
+import { moveScreenToOtherMonitor } from "./paneWindowActions";
 import { listPanes, paneColorValue, paneRects, type WorkspaceTab } from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
+import { isSecondaryWindow } from "./workspaceWindows";
 
 const BAR_BUTTON_CLASS =
   "flex h-6 shrink-0 cursor-pointer items-center gap-1.5 px-1.5 text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent [-webkit-app-region:no-drag]";
@@ -127,13 +130,28 @@ export function WorkspaceTabStrip() {
         <LayoutGridIcon className="size-3.5" />
         {gt`All windows`}
       </button>
+      {isSecondaryWindow ? null : (
+        <SharedTooltipTrigger
+          label={gt`Move screen to another monitor`}
+          render={
+            <button
+              type="button"
+              aria-label={gt`Move screen to another monitor`}
+              className={cn(BAR_BUTTON_CLASS, "ml-auto")}
+              onClick={() => void moveScreenToOtherMonitor()}
+            >
+              <MonitorUpIcon className="size-3.5" />
+            </button>
+          }
+        />
+      )}
       <SharedTooltipTrigger
         label={gt`Notes`}
         render={
           <button
             type="button"
             aria-label={gt`Notes`}
-            className={cn(BAR_BUTTON_CLASS, "mr-2 ml-auto")}
+            className={cn(BAR_BUTTON_CLASS, "mr-2", isSecondaryWindow && "ml-auto")}
             onClick={toggleNotes}
           >
             <NotebookPenIcon className="size-3.5" />

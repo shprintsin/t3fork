@@ -61,7 +61,7 @@ import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state
 import { environmentShell } from "./state/shell";
 import { installWorkspaceCommands } from "./workspace/workspaceCommands";
 import { isTarget, useWorkspaceLayoutStore } from "./workspace/workspaceLayoutStore";
-import { isPaneWindow, startWorkspaceWindowHandoff } from "./workspace/workspaceWindows";
+import { isSecondaryWindow, startWorkspaceWindowHandoff } from "./workspace/workspaceWindows";
 import { startWorkspaceFocus } from "./lib/workspaceFocus";
 import { startI18n, whenLocaleReady } from "./i18n/runtime";
 import { guardDomAgainstPageTranslation } from "./lib/pageTranslationGuard";
@@ -289,7 +289,7 @@ export function startAppServices(): AppRouter {
   void whenLocaleReady().then(() => startDocumentTitle(router));
   startKeybindingsUpdateToasts();
   // The main window notifies for every thread; a pane window doing so too would double each one.
-  if (!isPaneWindow) startThreadNotifications(appAtomRegistry, router);
+  if (!isSecondaryWindow) startThreadNotifications(appAtomRegistry, router);
   startHostEnvironmentLookup();
   appAtomRegistry.subscribe(primaryRelayTracingAllowedAtom, setServerRelayTelemetry, {
     immediate: true,

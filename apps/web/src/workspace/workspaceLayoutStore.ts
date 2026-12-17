@@ -44,7 +44,12 @@ import {
   type WorkspaceLayout,
   type WorkspaceNode,
 } from "./workspaceLayout";
-import { workspaceLayoutStorage, workspaceLayoutStorageKey } from "./workspaceWindows";
+import {
+  isScreenWindow,
+  sharesWorkspaceLayout,
+  workspaceLayoutStorage,
+  workspaceLayoutStorageKey,
+} from "./workspaceWindows";
 
 interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   /** The route target last applied, so only a real navigation moves a thread into a pane. */
@@ -126,9 +131,12 @@ function isLayout(value: unknown): value is WorkspaceLayout {
         isPaneIdList(tab.pinnedPaneIds) &&
         isNode(tab.root),
     ) &&
-    layout.tabs.some((tab) => tab.id === layout.activeTabId)
+    typeof layout.activeTabId === "string"
   );
 }
+
+const LAYOUT_STORAGE_KEY = workspaceLayoutStorageKey("t3fork:workspace-layout:v1");
+let startupHydration = true;
 
 export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
   persist(
@@ -136,11 +144,12 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       ...createLayout(randomUUID),
       routeKey: null,
       syncRoute: (routeKey, target) =>
-        set((state) =>
-          state.routeKey === routeKey
-            ? state
-            : { routeKey, ...applyRouteTarget(state, target, randomUUID) },
-        ),
+        set((state) => {
+          if (state.routeKey === routeKey) return state;
+          // A screen window can open on a thread its own stores lack; it never empties a shared pane.
+          if (isScreenWindow && target === null) return { routeKey };
+          return { routeKey, ...applyRouteTarget(state, target, randomUUID) };
+        }),
       splitFocusedPane: (direction) =>
         set((state) =>
           updateActiveTab(
@@ -237,22 +246,38 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       swapWindows: (paneId, otherId) => set((state) => swapWindows(state, paneId, otherId)),
     }),
     {
-      name: workspaceLayoutStorageKey("t3fork:workspace-layout:v1"),
+      name: LAYOUT_STORAGE_KEY,
       storage: createJSONStorage(() => resolveStorage(workspaceLayoutStorage())),
       version: 1,
       partialize: ({ tabs, activeTabId }) => ({ tabs, activeTabId }),
-      // Screens saved with fixed slots kept empty windows; they drop out so the others take the space.
+      // Screens saved with fixed slots kept empty windows; at startup they drop out so the others take
+      // the space. A later reload, from another window's change, keeps that window's empty panes.
       merge: (persisted, current) =>
         isLayout(persisted)
           ? {
               ...current,
-              tabs: persisted.tabs.map((tab) => compactScreen(tab)),
-              activeTabId: persisted.activeTabId,
+              tabs: startupHydration
+                ? persisted.tabs.map((tab) => compactScreen(tab))
+                : persisted.tabs,
+              // Another window may have closed the screen this one showed.
+              activeTabId:
+                [persisted.activeTabId, current.activeTabId].find((id) =>
+                  persisted.tabs.some((tab) => tab.id === id),
+                ) ?? persisted.tabs[0]!.id,
             }
           : current,
     },
   ),
 );
+
+startupHydration = false;
+
+if (typeof window !== "undefined" && sharesWorkspaceLayout) {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== LAYOUT_STORAGE_KEY || event.storageArea !== window.localStorage) return;
+    void useWorkspaceLayoutStore.persist.rehydrate();
+  });
+}
 
 /** Whether the active tab shows more than one pane, so the number keys pick panes. */
 export function isSplitViewActive(): boolean {

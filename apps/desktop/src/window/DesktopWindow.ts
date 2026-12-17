@@ -143,7 +143,7 @@ export class DesktopWindow extends Context.Service<
     /** A further app window on an in-app route; each keeps its own pane layout. */
     readonly openPaneWindow: (
       route: string,
-      at?: { readonly x: number; readonly y: number },
+      at?: { readonly x: number; readonly y: number } | "otherDisplay",
     ) => Effect.Effect<void, DesktopWindowError>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
@@ -313,6 +313,21 @@ export function paneWindowBoundsAt(
     height,
   };
 }
+
+/** The top middle of a monitor other than the focused window's; none with a single monitor. */
+const otherDisplayPoint = Effect.sync(() => {
+  try {
+    const focused = Electron.BrowserWindow.getFocusedWindow();
+    const current = focused
+      ? Electron.screen.getDisplayMatching(focused.getBounds())
+      : Electron.screen.getPrimaryDisplay();
+    const other = Electron.screen.getAllDisplays().find((display) => display.id !== current.id);
+    if (other === undefined) return undefined;
+    return { x: other.workArea.x + other.workArea.width / 2, y: other.workArea.y + 16 };
+  } catch {
+    return undefined;
+  }
+});
 
 function buildConnectingSplashDataUrl(
   shouldUseDarkColors: boolean,
@@ -515,6 +530,7 @@ export const make = Effect.gen(function* () {
   const createWindow = Effect.fn("desktop.window.createWindow")(function* (
     paneRoute?: string,
     paneAt?: { readonly x: number; readonly y: number },
+    paneMaximized = false,
   ): Effect.fn.Return<Option.Option<Electron.BrowserWindow>, DesktopWindowError> {
     if (yield* Ref.get(desktopState.quitting)) return Option.none();
     const isMain = paneRoute === undefined;
@@ -1235,6 +1251,7 @@ export const make = Effect.gen(function* () {
       firstRevealComplete = true;
       window.webContents.setBackgroundThrottling(true);
       if (!isMain) {
+        if (paneMaximized) window.maximize();
         yield* electronWindow.reveal(window);
         return;
       }
@@ -1442,7 +1459,12 @@ export const make = Effect.gen(function* () {
   return DesktopWindow.of({
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     openPaneWindow: Effect.fn("desktop.window.openPaneWindow")(function* (route, at) {
-      const window = yield* createWindow(route, at);
+      const point = at === "otherDisplay" ? yield* otherDisplayPoint : at;
+      const window = yield* createWindow(
+        route,
+        point,
+        at === "otherDisplay" && point !== undefined,
+      );
       if (Option.isSome(window)) yield* logWindowInfo("pane window created");
     }),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),

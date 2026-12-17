@@ -13,7 +13,7 @@ import { installChatRouteCommands } from "./shortcuts/chatRouteCommands";
 import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommands";
 import { useStableCallback } from "./hooks/useStableCallback";
 import { appAtomRegistry } from "./rpc/atomRegistry";
-import { isPaneWindow } from "./workspace/workspaceWindows";
+import { isSecondaryWindow } from "./workspace/workspaceWindows";
 
 import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
 import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
@@ -33,7 +33,7 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
       startPermissionUpdateNotices(router, m),
     ];
     // The main window announces for every thread; a pane window doing so too would double each one.
-    if (!isPaneWindow) {
+    if (!isSecondaryWindow) {
       stop.push(
         startBackgroundThreadAnnouncements(appAtomRegistry, router, m),
         startGuideRunNotifications(appAtomRegistry, router, m),

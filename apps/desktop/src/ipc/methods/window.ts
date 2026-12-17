@@ -612,7 +612,12 @@ export const openPaneWindow = DesktopIpc.makeIpcMethod({
       // An in-app path only: the window must load the app itself, never another origin.
       Schema.isPattern(/^\/(?!\/)[^#\\]*$/),
     ),
-    at: Schema.optionalKey(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+    at: Schema.optionalKey(
+      Schema.Union([
+        Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+        Schema.Literal("otherDisplay"),
+      ]),
+    ),
   }),
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.openPaneWindow")(function* ({ route, at }) {

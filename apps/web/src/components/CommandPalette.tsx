@@ -97,12 +97,17 @@ import {
   MinusIcon,
   SquareArrowOutDownLeftIcon,
   SquareArrowOutUpRightIcon,
+  MonitorUpIcon,
 } from "lucide-react";
-import { movePaneToMainWindow, popOutPane } from "../workspace/paneWindowActions";
+import {
+  moveScreenToOtherMonitor,
+  movePaneToMainWindow,
+  popOutPane,
+} from "../workspace/paneWindowActions";
 import { activeTab } from "../workspace/workspaceLayout";
 import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
 import { useNotesStore } from "../notes/notesStore";
-import { isPaneWindow } from "../workspace/workspaceWindows";
+import { isPaneWindow, isSecondaryWindow } from "../workspace/workspaceWindows";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -2196,6 +2201,16 @@ function OpenCommandPaletteDialog(props: {
           } as const,
         ]
       : []),
+    ...(isSecondaryWindow
+      ? []
+      : [
+          {
+            value: "action:screen-move-to-other-monitor",
+            title: gt`Move screen to another monitor`,
+            icon: <MonitorUpIcon className={ITEM_ICON_CLASS} />,
+            run: () => void moveScreenToOtherMonitor(),
+          } as const,
+        ]),
     {
       value: "action:tab-new",
       title: gt`New window`,
@@ -2215,9 +2230,9 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: item.value,
       title: item.title,
-      searchTerms: [item.title, "pane", "split", "tab", "layout"],
+      searchTerms: [item.title, "pane", "split", "tab", "layout", "screen", "monitor"],
       icon: item.icon,
-      shortcutCommand: item.shortcutCommand,
+      ...("shortcutCommand" in item ? { shortcutCommand: item.shortcutCommand } : {}),
       run: async () => {
         item.run();
       },

@@ -1,11 +1,12 @@
 import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
-import { activeTab, listPanes, type WorkspacePane } from "./workspaceLayout";
+import { activeTab, focusedPane, listPanes, type WorkspacePane } from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 import {
   canMovePaneToWindow,
   isPaneWindow,
+  openScreenWindow,
   openThreadInNewWindow,
   sendThreadToMainWindow,
 } from "./workspaceWindows";
@@ -58,4 +59,18 @@ export async function movePaneToMainWindow(paneId?: string): Promise<void> {
     return;
   }
   removeMovedPane(pane.id);
+}
+
+/** Shows the current screen in a window on another monitor; this window moves on to a neighbour. */
+export async function moveScreenToOtherMonitor(): Promise<void> {
+  const store = useWorkspaceLayoutStore.getState();
+  const tab = activeTab(store);
+  if (!(await openScreenWindow(tab.id, focusedPane(tab).target).catch(() => false))) {
+    const m = await getMessages();
+    toastManager.add({ type: "error", title: m(msg("Could not open a new window.")) });
+    return;
+  }
+  const index = store.tabs.findIndex((candidate) => candidate.id === tab.id);
+  const neighbour = store.tabs[index + 1] ?? store.tabs[index - 1];
+  if (neighbour) useWorkspaceLayoutStore.getState().activateTab(neighbour.id);
 }

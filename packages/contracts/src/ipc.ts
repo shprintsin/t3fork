@@ -1156,7 +1156,8 @@ export interface DesktopBridge {
    * Opens an app window on an in-app route (`/env/thread?…`), so a pane can move to another
    * monitor; `at` is a screen point the window's title bar opens under.
    */
-  openPaneWindow?: (route: string, at?: { x: number; y: number }) => Promise<void>;
+  /** `at` is a screen point to open at, or "otherDisplay" to fill a monitor other than this one. */
+  openPaneWindow?: (route: string, at?: { x: number; y: number } | "otherDisplay") => Promise<void>;
   /**
    * A thread pop-out is an empty window this page draws into. The main process refuses
    * `window.open`, so this lets the next `window.open("about:blank", name)` through.
