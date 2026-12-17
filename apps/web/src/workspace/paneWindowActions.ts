@@ -1,7 +1,6 @@
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
 import { activeTab, listPanes, type WorkspacePane } from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 import {
@@ -38,6 +37,7 @@ export async function popOutPane(paneId?: string): Promise<void> {
   if (pane === null || !canMovePaneToWindow(pane.target)) return;
   const opened = await openThreadInNewWindow(pane.target).catch(() => false);
   if (!opened) {
+    const m = await getMessages();
     toastManager.add({ type: "error", title: m(msg("Could not open a new window.")) });
     return;
   }
@@ -49,6 +49,7 @@ export async function movePaneToMainWindow(paneId?: string): Promise<void> {
   const pane = paneInActiveTab(paneId);
   if (!isPaneWindow || pane === null || pane.target === null) return;
   if (!(await sendThreadToMainWindow(pane.target))) {
+    const m = await getMessages();
     toastManager.add({
       type: "warning",
       title: m(msg("The main window is not open.")),
