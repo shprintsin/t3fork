@@ -26,7 +26,7 @@ function removeMovedPane(paneId: string) {
     window.close();
     return;
   }
-  store.closePane(paneId);
+  store.removePane(paneId);
 }
 
 export function canPopOutPane(pane: WorkspacePane): boolean {

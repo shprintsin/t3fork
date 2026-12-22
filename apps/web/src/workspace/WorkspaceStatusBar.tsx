@@ -1,6 +1,7 @@
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { useGT } from "gt-react";
 
+import { RemoteHealthDot } from "../remoteHealth/RemoteHealthStrip";
 import { useQuietThreadShell, useQuietThreadShells } from "../state/entities";
 import { activeTab, focusedPane, listPanes } from "./workspaceLayout";
 import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
@@ -33,6 +34,7 @@ export function WorkspaceStatusBar() {
       <span>
         {gt`${windowCount} windows`} · {gt`screen ${tabs.indexOf(tab) + 1}/${tabs.length}`}
       </span>
+      <RemoteHealthDot />
       <span className="flex-1" />
       <span>{gt`Ctrl+Alt+O all windows`}</span>
       <span>{gt`Ctrl+Ins prompt`}</span>

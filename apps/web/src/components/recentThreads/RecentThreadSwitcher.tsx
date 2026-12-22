@@ -36,6 +36,8 @@ import {
   resolveThreadRouteRef,
 } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
+import { activeTab, focusedPane, listPanes } from "../../workspace/workspaceLayout";
+import { useSingleWindow, useWorkspaceLayoutStore } from "../../workspace/workspaceLayoutStore";
 import { useProjectLookups } from "../CommandPaletteLookups";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { sidebarProviderEntriesAtom } from "../Sidebar";
@@ -91,6 +93,13 @@ function takeEvent(event: KeyboardEvent) {
   event.stopImmediatePropagation();
 }
 
+// A focused empty pane beside others leaves the route on the thread shown before it.
+function emptyPaneFocused(): boolean {
+  if (useSingleWindow.getState().enabled) return false;
+  const tab = activeTab(useWorkspaceLayoutStore.getState());
+  return listPanes(tab.root).length > 1 && focusedPane(tab).target === null;
+}
+
 function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.AtomRegistry) {
   let view: SwitcherView | null = null;
   let showTimer: ReturnType<typeof setTimeout> | null = null;
@@ -116,6 +125,12 @@ function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.At
   const navigateTo = (key: string) => {
     const ref = parseScopedThreadKey(key);
     if (ref === null) return;
+    const layout = useWorkspaceLayoutStore.getState();
+    if (layout.overview) layout.setOverview(false);
+    if (emptyPaneFocused() && isThreadRoutePathname(router.latestLocation.pathname, ref)) {
+      layout.adoptThread({ kind: "server", threadRef: ref });
+      return;
+    }
     void router.navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
   };
 
@@ -150,7 +165,9 @@ function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.At
     // names a switch that has not resolved yet, so a quick second tap sees where the first went.
     const firstRef = keys[0] === undefined ? null : parseScopedThreadKey(keys[0]);
     const covered =
-      firstRef === null || !isThreadRoutePathname(router.latestLocation.pathname, firstRef);
+      firstRef === null ||
+      emptyPaneFocused() ||
+      !isThreadRoutePathname(router.latestLocation.pathname, firstRef);
     return { keys, options: { backwards, covered, ownCount } };
   };
 

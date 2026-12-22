@@ -46,7 +46,9 @@ import {
   movePaneToMainWindow,
   popOutPane,
 } from "./paneWindowActions";
+import { SessionMetaButton } from "../sessionMeta/SessionMetaButton";
 import { EmptyPaneLauncher } from "./EmptyPaneLauncher";
+import { useFocusMode } from "./focusMode";
 import { RightPanelDockContext } from "./rightPanelDock";
 import { WorkspaceViewport } from "./WorkspaceViewport";
 import {
@@ -262,6 +264,7 @@ export function paneActionsWidth(
     2 +
     (solo ? 0 : 1) +
     (pane.target !== null ? 1 : 0) +
+    (pane.target?.kind === "server" ? 1 : 0) +
     (minimizable ? 1 : 0) +
     (canPopOutPane(pane) ? 1 : 0) +
     (isPaneWindow && pane.target !== null ? 1 : 0);
@@ -287,6 +290,7 @@ export function PaneActions({
   const toggleZoom = useWorkspaceLayoutStore((state) => state.toggleZoom);
   const togglePanePin = useWorkspaceLayoutStore((state) => state.togglePanePin);
   const pinned = useWorkspaceLayoutStore((state) => isPanePinned(activeTab(state), pane.id));
+  const focusMode = useFocusMode((state) => state.enabled);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const closeShortcut = shortcutLabelForCommand(keybindings, "pane.close");
   const zoomShortcut = shortcutLabelForCommand(keybindings, "pane.zoom");
@@ -299,11 +303,15 @@ export function PaneActions({
   const popOutLabel = gt`Move to new window`;
   const moveBackLabel = gt`Move back to main window`;
   const pinLabel = pinned ? gt`Unpin pane` : gt`Pin pane`;
+  if (focusMode) return null;
   return (
     <div
       className="absolute top-0 right-0 z-[51] flex h-(--workspace-topbar-height) items-center gap-0.5 pr-1.5 [-webkit-app-region:no-drag]"
       data-pane-actions
     >
+      {pane.target?.kind === "server" ? (
+        <SessionMetaButton threadRef={pane.target.threadRef} />
+      ) : null}
       <PaneColorButton pane={pane} />
       {pane.target !== null ? (
         <SharedTooltipTrigger
@@ -601,6 +609,7 @@ function WorkspaceScreen({
   thumbnail,
   active,
   overview,
+  focusMode,
   singleColumn,
   modalOpen,
   routeShowsThread,
@@ -615,6 +624,8 @@ function WorkspaceScreen({
   thumbnail: string | undefined;
   active: boolean;
   overview: boolean;
+  /** The focused window covers the others, as when zoomed, and the screen's zoom stays as it is. */
+  focusMode: boolean;
   singleColumn: boolean;
   modalOpen: boolean;
   /** An empty focused pane shows the route's page, unless the route names a thread another pane shows. */
@@ -635,10 +646,10 @@ function WorkspaceScreen({
   const shown = visibleRoot(tab);
   const shownPanes = listPanes(shown);
   const rects = new Map(paneRects(shown).map((rect) => [rect.paneId, rect]));
-  const zoomed = singleColumn ? null : zoomedPane(tab);
+  const zoomed = singleColumn ? null : focusMode ? tab.focusedPaneId : zoomedPane(tab);
   const handles = !interactive || singleColumn || zoomed !== null ? [] : splitHandles(shown);
   const showFocus = active && shownPanes.length > 1 && !singleColumn && zoomed === null;
-  const showNumbers = interactive && hintsVisible && shownPanes.length > 1;
+  const showNumbers = interactive && !focusMode && hintsVisible && shownPanes.length > 1;
   const full = { x: 0, y: 0, width: 1, height: 1 };
 
   return (
@@ -874,12 +885,13 @@ export function WorkspacePanes({
     tabs.findIndex((tab) => tab.id === activeTabId),
   );
   const showOverview = overview && !singleColumn && !modalOpen && box.width > 0;
+  const focusMode = useFocusMode((state) => state.enabled) && !showOverview;
   const placement = showOverview ? overviewPlacement(box, tabs.length, activeIndex) : null;
 
   const thumbnails = useScreenThumbnails(
     stage,
     tabs[activeIndex]!,
-    !overview && !singleColumn && !modalOpen,
+    !overview && !focusMode && !singleColumn && !modalOpen,
   );
   const [recent, setRecent] = useState({ current: activeTabId, previous: null as string | null });
   if (recent.current !== activeTabId) setRecent({ current: activeTabId, previous: recent.current });
@@ -994,6 +1006,7 @@ export function WorkspacePanes({
                     tab.id === activeTabId ? undefined : thumbnails.get(JSON.stringify(tab))
                   }
                   overview={showOverview}
+                  focusMode={focusMode}
                   singleColumn={singleColumn}
                   modalOpen={modalOpen}
                   routeShowsThread={routeShowsThread}
@@ -1014,7 +1027,7 @@ export function WorkspacePanes({
           data-right-panel-dock
         />
       </div>
-      {minimized.length > 0 ? <MinimizedPaneStrip panes={minimized} /> : null}
+      {minimized.length > 0 && !focusMode ? <MinimizedPaneStrip panes={minimized} /> : null}
     </div>
   );
 }

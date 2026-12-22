@@ -67,6 +67,7 @@ import {
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { registerCommands, registerMenuAction } from "../shortcuts/dispatcher";
 import { resolveThreadRouteRef } from "../threadRoutes";
+import { useFocusMode } from "../workspace/focusMode";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
@@ -463,6 +464,13 @@ export function AppSidebarLayout({
     subscribeToWindowFullscreen,
     readWindowFullscreen,
   );
+  // Only the workspace shows focus mode's way out, so any other page keeps its sidebar.
+  const workspaceShown = useMatches({
+    select: (matches) =>
+      matches.some((match) => match.routeId === "/_chat") &&
+      !matches.some((match) => isAppModalPage(match.pathname)),
+  });
+  const focusMode = useFocusMode((state) => state.enabled) && workspaceShown;
   const windowControlsInsetStyle = (
     isMacosDesktop && !isWindowFullscreen
       ? { "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET }
@@ -477,7 +485,8 @@ export function AppSidebarLayout({
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
-        className="h-dvh! min-h-0!"
+        // Hidden, not collapsed: collapsing would save the preference.
+        className={cn("h-dvh! min-h-0!", focusMode && "[&>[data-slot=sidebar]]:hidden!")}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         storageKey="chat_thread_sidebar_open"
         style={sidebarProviderStyle}
@@ -512,7 +521,7 @@ export function AppSidebarLayout({
         {children}
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />
-        <SidebarControl showSidebar={showSidebar} />
+        <SidebarControl showSidebar={showSidebar && !focusMode} />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
     </PanelAnimationSuppressionProvider>

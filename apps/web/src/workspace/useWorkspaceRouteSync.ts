@@ -67,11 +67,16 @@ export function useWorkspaceRouteSync(shownTarget: ThreadRouteTarget | null, mod
   const lastFocus = useRef(`${focusedId}:${focusedKey}`);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the router to a pane that gained focus outside a navigation
   useEffect(() => {
+    // Screens can change under Settings; the route follows once Settings closes.
+    if (single || modalOpen) return;
+    // The navigation applied above may have moved focus on; the next render brings that focus here.
+    const live = focusedPane(activeTab(useWorkspaceLayoutStore.getState())).target;
+    if (targetKey(live) !== focusedKey) return;
     const focus = `${focusedId}:${focusedKey}`;
     if (lastFocus.current === focus) return;
     lastFocus.current = focus;
     // Projects keep one empty draft, so an empty split pane waits for a sidebar pick instead.
-    if (single || modalOpen || (focusedTarget === null && splitTab)) return;
+    if (focusedTarget === null && splitTab) return;
     const current = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
     if (targetKey(current) === focusedKey) return;
     navigateToTarget(router, focusedTarget);

@@ -3005,6 +3005,91 @@ it.effect("limits PR backfill after filtering and retries only pending settled t
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("shells follow the newest task list and drop a finished one on the next run", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = ThreadId.make("thread:task-progress");
+    const now = recordsAt(0);
+    const run = (ordinal: number, status: "running" | "completed") =>
+      store.apply(
+        runEvent(
+          `event:task-progress:run-${ordinal}:${status}`,
+          status === "running" ? "run.created" : "run.updated",
+          makeRun(threadId, RunId.make(`run:task-progress:${ordinal}`), now, { ordinal, status }),
+        ),
+      );
+    const list = (
+      name: string,
+      ordinal: number,
+      statuses: ReadonlyArray<"pending" | "running" | "completed">,
+      input: { readonly reportedBy?: number; readonly superseded?: true } = {},
+    ) => {
+      const runId = RunId.make(`run:task-progress:${ordinal}`);
+      const nodeId = NodeId.make(`node:task-progress:${name}`);
+      return store.apply({
+        id: EventId.make(`event:task-progress:${name}`),
+        type: "plan.updated",
+        threadId,
+        runId,
+        nodeId,
+        driver,
+        occurredAt: now,
+        payload: {
+          id: PlanId.make(`plan:task-progress:${name}`),
+          threadId,
+          runId,
+          nodeId,
+          kind: "todo_list",
+          status: input.superseded
+            ? "superseded"
+            : statuses.every((status) => status === "completed")
+              ? "completed"
+              : "active",
+          steps: statuses.map((status, index) => ({
+            id: `step-${index}`,
+            text: `${name} ${index} ${"x".repeat(200)}`,
+            status,
+          })),
+          ...(input.reportedBy === undefined
+            ? {}
+            : { reportedByRunId: RunId.make(`run:task-progress:${input.reportedBy}`) }),
+        },
+      });
+    };
+    const expectProgress = Effect.fnUntraced(function* (
+      expected: { completed: number; total: number; current: string | null } | null,
+    ) {
+      const { threads } = yield* store.getShellSnapshot();
+      const projection = yield* store.getThreadProjection(threadId);
+      for (const shell of [threads[0], ProjectionStore.threadShellFromProjection(projection)]) {
+        assert.deepEqual(shell?.taskProgress ?? null, expected);
+      }
+    });
+
+    yield* store.apply(threadCreatedEvent("event:task-progress:thread", makeThread(threadId, now)));
+    yield* run(1, "running");
+    yield* expectProgress(null);
+    // Its id sorts after the newer list's, so only the run order can pick the right one.
+    yield* list("z", 1, ["completed", "running", "pending"]);
+    yield* expectProgress({ completed: 1, total: 3, current: `z 1 ${"x".repeat(116)}...` });
+    yield* run(1, "completed");
+    yield* expectProgress({ completed: 1, total: 3, current: null });
+
+    yield* run(2, "running");
+    yield* list("z", 1, ["completed", "completed", "running"], { reportedBy: 2 });
+    yield* expectProgress({ completed: 2, total: 3, current: `z 2 ${"x".repeat(116)}...` });
+    yield* list("a", 2, ["completed", "completed"]);
+    yield* expectProgress({ completed: 2, total: 2, current: null });
+    yield* run(2, "completed");
+    yield* expectProgress({ completed: 2, total: 2, current: null });
+
+    yield* run(3, "running");
+    yield* expectProgress(null);
+    yield* list("a", 2, ["pending"], { superseded: true });
+    yield* expectProgress({ completed: 2, total: 3, current: null });
+  }).pipe(Effect.provide(layerTest)),
+);
+
 const queryPlan = Effect.fn("queryPlan")(function* (statement: string | undefined) {
   assert.isDefined(statement);
   const sql = yield* SqlClient.SqlClient;

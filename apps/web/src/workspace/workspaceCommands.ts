@@ -1,10 +1,13 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { PANE_FOCUS_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 
+import { useBoardStore } from "../board/boardStore";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { type CommandHandler, registerCommands } from "../shortcuts/dispatcher";
 import { movePaneToMainWindow, popOutPane } from "./paneWindowActions";
+import { useFocusMode } from "./focusMode";
+import { openSavedWorkspacesMenu } from "./SavedWorkspacesMenu";
 import { installTabSwipe } from "./tabSwipe";
 import {
   activeTab,
@@ -15,6 +18,7 @@ import {
 } from "./workspaceLayout";
 import { useNotesStore } from "../notes/notesStore";
 import { useSingleWindow, useWorkspaceLayoutStore } from "./workspaceLayoutStore";
+import { isBoardWindow } from "./workspaceWindows";
 
 const CHAT_ROUTE_ID = "/_chat";
 
@@ -56,7 +60,20 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
     router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
     !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
     !isCommandPaletteOpen();
-  const panesVisible = () => !useSingleWindow.getState().enabled && when();
+  const panesVisible = () =>
+    !useSingleWindow.getState().enabled && !useBoardStore.getState().open && when();
+  // Going to a session shows it, so the board that covers the windows closes.
+  const closeBoard = () => {
+    if (!isBoardWindow && useBoardStore.getState().open) useBoardStore.getState().setOpen(false);
+  };
+  const removeRouteWatch = router.subscribe("onResolved", ({ fromLocation, pathChanged }) => {
+    if (fromLocation && pathChanged) closeBoard();
+  });
+  // A sidebar click on the session the route already names is no navigation.
+  const onClick = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest("[data-sidebar-row]")) closeBoard();
+  };
+  document.addEventListener("click", onClick);
   const removeSwipe = installTabSwipe(
     (step) => {
       if (!store().overview) store().stepScreen(step);
@@ -104,10 +121,15 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
     {
       "composer.focus": run(() => focusComposer(activeTab(store()).focusedPaneId)),
       "notes.toggle": run(() => useNotesStore.getState().toggle()),
+      "board.toggle": run(() => useBoardStore.getState().toggle()),
+      "workspace.focusMode": run(() => useFocusMode.getState().toggle()),
+      "workspace.saved": run(openSavedWorkspacesMenu),
     },
     { when },
   );
   return () => {
+    document.removeEventListener("click", onClick);
+    removeRouteWatch();
     removeCommon();
     removeSwipe();
     removeCommands();

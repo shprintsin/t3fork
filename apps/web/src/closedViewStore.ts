@@ -22,7 +22,11 @@ export type ClosedView =
     }
   | { kind: "browser"; threadRef: ScopedThreadRef; snapshot: PreviewSessionSnapshot };
 
-export type ClosedViewEntry = ClosedView & { id: string };
+export type ClosedViewEntry = ClosedView & {
+  id: string;
+  /** Orders these against closed workspace panes; missing on entries saved before those existed. */
+  closedAt?: number;
+};
 
 interface ClosedViewStoreState {
   entries: ClosedViewEntry[];
@@ -139,7 +143,7 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
         const id = randomUUID();
         set((state) => ({
           entries: [
-            { ...view, id },
+            { ...view, id, closedAt: Date.now() },
             ...state.entries.filter((entry) => !sameTarget(entry, view)),
           ].slice(0, 20),
         }));

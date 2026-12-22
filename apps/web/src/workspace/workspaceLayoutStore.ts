@@ -1,11 +1,11 @@
-import { ScopedThreadRef } from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { resolveStorage } from "../lib/storage";
 import { randomUUID } from "../lib/utils";
 import type { ThreadRouteTarget } from "../threadRoutes";
+import { useClosedPanes } from "./closedPanes";
+import { isLayout } from "./layoutGuards";
 import {
   activateTab,
   activeTab,
@@ -13,6 +13,8 @@ import {
   compactScreen,
   adoptThread,
   applyRouteTarget,
+  closedPane,
+  closedScreen,
   closeTab,
   closePane as removePane,
   createLayout,
@@ -21,10 +23,10 @@ import {
   emptyPaneAt,
   focusPane,
   focusWindow,
-  isPaneColor,
   minimizePane,
   moveTab,
   openWindow,
+  reopenClosed,
   resizeFocusedPane,
   resizeSplit,
   setPaneColor,
@@ -36,12 +38,12 @@ import {
   unshareSplit,
   visibleRoot,
   updateActiveTab,
+  type ClosedWindow,
   type PaneColor,
   type PaneDirection,
   type PaneDropZone,
   type SplitDirection,
   type WorkspaceLayout,
-  type WorkspaceNode,
 } from "./workspaceLayout";
 import {
   isScreenWindow,
@@ -55,7 +57,13 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   routeKey: string | null;
   syncRoute: (routeKey: string | null, target: ThreadRouteTarget | null) => void;
   splitFocusedPane: (direction: SplitDirection) => void;
+  /** Closes a window of the active screen for "Reopen closed" to bring back. */
   closePane: (paneId: string) => void;
+  /** Takes a window away that went to another app window, so it is not "closed". */
+  removePane: (paneId: string) => void;
+  reopenClosed: (closed: ClosedWindow) => void;
+  /** Shows another workspace's screens in place of these. */
+  loadLayout: (layout: WorkspaceLayout) => void;
   focusPane: (paneId: string) => void;
   focusAdjacentPane: (direction: PaneDirection) => void;
   resizeSplit: (splitId: string, ratio: number) => void;
@@ -84,61 +92,14 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   pickWindow: (paneId: string) => void;
 }
 
-const isThreadRef = Schema.is(ScopedThreadRef);
-
-export function isTarget(value: unknown): value is ThreadRouteTarget | null {
-  if (value === null) return true;
-  const target = value as ThreadRouteTarget | undefined;
-  if (target?.kind === "server") return isThreadRef(target.threadRef);
-  return target?.kind === "draft" && typeof target.draftId === "string";
-}
-
-function isNode(value: unknown): value is WorkspaceNode {
-  const node = value as WorkspaceNode | undefined;
-  if (!node || typeof node.id !== "string") return false;
-  if (node.kind === "pane") {
-    return isTarget(node.target) && (node.color === undefined || isPaneColor(node.color));
-  }
-  return (
-    node.kind === "split" &&
-    (node.direction === "row" || node.direction === "column") &&
-    typeof node.ratio === "number" &&
-    isNode(node.first) &&
-    isNode(node.second)
-  );
-}
-
-function isPaneIdList(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (Array.isArray(value) && value.every((paneId: unknown) => typeof paneId === "string"))
-  );
-}
-
-function isLayout(value: unknown): value is WorkspaceLayout {
-  const layout = value as WorkspaceLayout | undefined;
-  return (
-    Array.isArray(layout?.tabs) &&
-    layout.tabs.length > 0 &&
-    layout.tabs.every(
-      (tab) =>
-        typeof tab?.id === "string" &&
-        typeof tab.focusedPaneId === "string" &&
-        (tab.zoomedPaneId === undefined || typeof tab.zoomedPaneId === "string") &&
-        isPaneIdList(tab.minimizedPaneIds) &&
-        isPaneIdList(tab.pinnedPaneIds) &&
-        isNode(tab.root),
-    ) &&
-    typeof layout.activeTabId === "string"
-  );
-}
+export { isTarget } from "./layoutGuards";
 
 const LAYOUT_STORAGE_KEY = workspaceLayoutStorageKey("t3fork:workspace-layout:v1");
 let startupHydration = true;
 
 export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...createLayout(randomUUID),
       routeKey: null,
       syncRoute: (routeKey, target) =>
@@ -156,8 +117,15 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
             randomUUID,
           ),
         ),
-      closePane: (paneId) =>
+      closePane: (paneId) => {
+        useClosedPanes.getState().remember(closedPane(get(), paneId));
+        get().removePane(paneId);
+      },
+      removePane: (paneId) =>
         set((state) => updateActiveTab(state, (tab) => removePane(tab, paneId), randomUUID)),
+      reopenClosed: (closed) =>
+        set((state) => ({ ...reopenClosed(state, closed, randomUUID), overview: false })),
+      loadLayout: ({ tabs, activeTabId }) => set({ tabs, activeTabId, overview: false }),
       focusPane: (paneId) =>
         set((state) => updateActiveTab(state, (tab) => focusPane(tab, paneId), randomUUID)),
       focusAdjacentPane: (direction) =>
@@ -227,7 +195,10 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
           updateActiveTab(state, (tab) => setPaneColor(tab, paneId, color), randomUUID),
         ),
       newWindow: () => set((state) => openWindow(state, null, randomUUID)),
-      closeTab: (tabId) => set((state) => closeTab(state, tabId, randomUUID)),
+      closeTab: (tabId) => {
+        useClosedPanes.getState().remember(closedScreen(get(), tabId));
+        set((state) => closeTab(state, tabId, randomUUID));
+      },
       activateTab: (tabId) => set((state) => activateTab(state, tabId)),
       stepScreen: (step) => set((state) => stepTab(state, step)),
       moveTab: (tabId, toIndex) => set((state) => moveTab(state, tabId, toIndex)),

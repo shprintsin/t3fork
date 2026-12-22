@@ -17,7 +17,7 @@ import { useMessages, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { isCommandPaletteOpen } from "../commandPaletteBus";
-import { useClosedViewStore } from "../closedViewStore";
+import { type ClosedViewEntry, useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
@@ -54,7 +54,11 @@ import {
   buildDraftThreadRouteParams,
   buildThreadRouteParams,
   resolveThreadRouteTarget,
+  type ThreadRouteTarget,
 } from "../threadRoutes";
+import { useClosedPanes } from "../workspace/closedPanes";
+import { activeTab, focusedPane } from "../workspace/workspaceLayout";
+import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
 import { toastManager } from "./ui/toast";
 import { readIssueListPreferences } from "./issue/issueListPreferences";
 import { readPullRequestListPreferences } from "./pullRequest/pullRequestListPreferences";
@@ -117,6 +121,34 @@ type OwnerFamilies = ReadonlyMap<string, OrchestrationV2ThreadFamily | null>;
 const familyRow = (families: OwnerFamilies, ref: ScopedThreadRef) =>
   families.get(scopedThreadKey(ref))?.threads.find((row) => row.id === ref.threadId) ?? null;
 
+/** The last closed pane or screen, unless this panel tab was closed after it. */
+const closedPaneBefore = (view: ClosedViewEntry | null) => {
+  const pane = useClosedPanes.getState().entries[0];
+  return pane && pane.closedAt >= (view?.closedAt ?? 0) ? pane : null;
+};
+
+/** Whether a closed pane's session was deleted meanwhile; one that cannot be checked reopens. */
+const isTargetGone = async (target: ThreadRouteTarget | null) => {
+  if (target === null) return true;
+  const drafts = useComposerDraftStore.getState();
+  if (target.kind === "draft") {
+    return (
+      drafts.getDraftSession(target.draftId) === null &&
+      drafts.getPromotedDraftRedirect(target.draftId) === null
+    );
+  }
+  const ref = target.threadRef;
+  const shell = readThreadShell(ref);
+  if (shell !== null) return shell.deletedAt !== null;
+  if (
+    drafts.getDraftThreadByRef(ref) !== null ||
+    appAtomRegistry.get(environmentShell.stateValueAtom(ref.environmentId)).status !== "live"
+  )
+    return false;
+  const family = await readThreadFamily(ref);
+  return family !== null && !family.threads.some((row) => row.id === ref.threadId);
+};
+
 export function ReopenClosedViewShortcut() {
   const m = useMessages();
   const gt = useGT();
@@ -144,7 +176,9 @@ export function ReopenClosedViewShortcut() {
     (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).isOpen,
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const hasHistory = useClosedViewStore((state) => state.entries.length > 0);
+  const hasClosedViews = useClosedViewStore((state) => state.entries.length > 0);
+  const hasClosedPanes = useClosedPanes((state) => state.entries.length > 0);
+  const hasHistory = hasClosedViews || hasClosedPanes;
   const openPreview = useAtomCommand(previewEnvironment.open);
   const pending = useRef(Promise.resolve());
   type ReopenNavigation = { location: typeof router.history.location };
@@ -221,8 +255,29 @@ export function ReopenClosedViewShortcut() {
     const workflowRunIds = new Map<EnvironmentId, ReadonlySet<string> | null>();
     const ownerFamilies = new Map<string, OrchestrationV2ThreadFamily | null>();
     let plan = planReopen(requested, workflowRunIds, ownerFamilies);
-    while (plan.restore) {
+    while (true) {
+      const closed = closedPaneBefore(plan.restore);
+      if (closed !== null) {
+        useClosedPanes.getState().remove(closed.id);
+        if (closed.kind === "pane" && (await isTargetGone(closed.pane.target))) continue;
+        useWorkspaceLayoutStore.getState().reopenClosed(closed);
+        const target = focusedPane(activeTab(useWorkspaceLayoutStore.getState())).target;
+        // Not awaited: a declined navigation never settles, and later presses wait for this one.
+        if (target?.kind === "server") {
+          void navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(target.threadRef),
+          });
+        } else if (target?.kind === "draft") {
+          void navigate({
+            to: "/draft/$draftId",
+            params: buildDraftThreadRouteParams(target.draftId),
+          });
+        }
+        return;
+      }
       const restore = plan.restore;
+      if (restore === null) break;
       // Only a workflow run about to be restored needs its environment's run list.
       if (restore.kind === "panel-tab" && restore.surface.kind === "workflow-run") {
         const id = EnvironmentId.make(restore.surface.environmentId);
@@ -377,7 +432,8 @@ export function ReopenClosedViewShortcut() {
       if (
         event.defaultPrevented ||
         isCommandPaletteOpen() ||
-        useClosedViewStore.getState().entries.length === 0 ||
+        (useClosedViewStore.getState().entries.length === 0 &&
+          useClosedPanes.getState().entries.length === 0) ||
         (event.target instanceof HTMLElement && event.target.closest("[data-keybinding-capture]"))
       )
         return;

@@ -89,6 +89,9 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
+  FocusIcon,
+  FoldersIcon,
+  LayoutDashboardIcon,
   LayoutGridIcon,
   Columns2Icon,
   Rows2Icon,
@@ -107,6 +110,9 @@ import {
 import { activeTab } from "../workspace/workspaceLayout";
 import { useSingleWindow, useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
 import { useNotesStore } from "../notes/notesStore";
+import { useBoardStore } from "../board/boardStore";
+import { useFocusMode } from "../workspace/focusMode";
+import { useSavedWorkspaceList } from "../workspace/SavedWorkspacesMenu";
 import { isPaneWindow, isSecondaryWindow } from "../workspace/workspaceWindows";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
@@ -546,6 +552,7 @@ function OpenCommandPaletteDialog(props: {
     setHighlightedItemValue(null);
   }
   const singleWindow = useSingleWindow((state) => state.enabled);
+  const savedWorkspaces = useSavedWorkspaceList();
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const boringSidebarEnabled = useClientSettings((settings) =>
     settings.labsWarningAccepted ? settings.boringSidebarEnabled : null,
@@ -2247,6 +2254,41 @@ function OpenCommandPaletteDialog(props: {
         item.run();
       },
     });
+  }
+
+  actionItems.push(
+    {
+      kind: "action",
+      value: "action:board-toggle",
+      title: gt`Control board`,
+      searchTerms: [gt`Control board`, "board", "dashboard", "overview", "status", "sessions"],
+      icon: <LayoutDashboardIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "board.toggle",
+      run: async () => useBoardStore.getState().toggle(),
+    },
+    {
+      kind: "action",
+      value: "action:focus-mode",
+      title: gt`Focus mode`,
+      searchTerms: [gt`Focus mode`, "focus", "zen", "full"],
+      icon: <FocusIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "workspace.focusMode",
+      run: async () => useFocusMode.getState().toggle(),
+    },
+  );
+  if (!isSecondaryWindow) {
+    for (const workspace of savedWorkspaces) {
+      if (workspace.current) continue;
+      const title = gt`Switch to workspace ${{ name: workspace.name }}`;
+      actionItems.push({
+        kind: "action",
+        value: `action:workspace:${workspace.id}`,
+        title,
+        searchTerms: [title, "workspace"],
+        icon: <FoldersIcon className={ITEM_ICON_CLASS} />,
+        run: async () => workspace.open(),
+      });
+    }
   }
 
   actionItems.push({

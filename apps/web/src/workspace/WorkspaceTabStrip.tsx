@@ -1,6 +1,7 @@
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  LayoutDashboardIcon,
   LayoutGridIcon,
   AppWindowIcon,
   MonitorUpIcon,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import { useGT } from "gt-react";
 
+import { useBoardStore } from "../board/boardStore";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../contextMenuSource";
 import { readLocalApi } from "../localApi";
@@ -18,6 +20,7 @@ import { useNotesStore } from "../notes/notesStore";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
 import { moveScreenToOtherMonitor, screenDragHandlers } from "./paneWindowActions";
 import { listPanes, paneColorValue, paneRects, type WorkspaceTab } from "./workspaceLayout";
+import { SavedWorkspacesMenu } from "./SavedWorkspacesMenu";
 import { useSingleWindow, useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 import { isSecondaryWindow } from "./workspaceWindows";
 
@@ -102,6 +105,8 @@ export function WorkspaceTabStrip() {
   const stepScreen = useWorkspaceLayoutStore((state) => state.stepScreen);
   const setOverview = useWorkspaceLayoutStore((state) => state.setOverview);
   const toggleNotes = useNotesStore((state) => state.toggle);
+  const boardOpen = useBoardStore((state) => state.open);
+  const toggleBoard = useBoardStore((state) => state.toggle);
   const activeIndex = tabs.findIndex((tab) => tab.id === activeTabId);
   return (
     <nav
@@ -111,6 +116,16 @@ export function WorkspaceTabStrip() {
         COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
       )}
     >
+      <SavedWorkspacesMenu />
+      <button
+        type="button"
+        aria-pressed={boardOpen}
+        onClick={toggleBoard}
+        className={cn(BAR_BUTTON_CLASS, boardOpen && "bg-accent text-primary")}
+      >
+        <LayoutDashboardIcon className="size-3.5" />
+        {gt`Control board`}
+      </button>
       <button
         type="button"
         aria-pressed={single}

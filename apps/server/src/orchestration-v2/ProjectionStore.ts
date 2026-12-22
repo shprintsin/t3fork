@@ -15,6 +15,7 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { makeThreadFind } from "./ThreadFind.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
+import { truncate } from "@t3tools/shared/String";
 import type {
   OrchestrationV2ThreadLinkMetadata,
   OrchestrationV2SearchThreadInput,
@@ -1628,6 +1629,11 @@ type ShellThreadRow = {
   readonly latest_user_message_at: string | null;
   readonly latest_user_authored_message_at: string | null;
   readonly has_actionable_proposed_plan: number;
+  readonly task_list_total: number | null;
+  readonly task_list_completed: number | null;
+  readonly task_list_current: string | null;
+  readonly task_list_run_id: string | null;
+  readonly task_list_run_status: string | null;
 };
 
 type ShellForkRow = {
@@ -2223,6 +2229,58 @@ const runlessWorkActivityStatus = (
 ): NonNullable<OrchestrationV2ThreadShell["activityRunStatus"]> | null =>
   status === "pending" ? "starting" : status === "running" || status === "waiting" ? status : null;
 
+/**
+ * An unfinished list shows until the agent replaces it; a finished one only while the run that
+ * finished it is the latest. No list is closed when its run ends, so only a live run has a
+ * current task.
+ */
+function taskProgressForShell(list: {
+  readonly completed: number;
+  readonly total: number;
+  readonly current: string | null;
+  readonly runId: string | null;
+  readonly runStatus: string | null;
+  readonly latestRunId: string | null;
+}): Pick<OrchestrationV2ThreadShell, "taskProgress"> {
+  const { completed, total } = list;
+  if (total === 0 || (completed === total && list.runId !== list.latestRunId)) return {};
+  const live =
+    list.runStatus === "preparing" ||
+    list.runStatus === "starting" ||
+    list.runStatus === "running" ||
+    list.runStatus === "waiting";
+  return {
+    taskProgress: {
+      completed,
+      total,
+      current: live && list.current !== null ? truncate(list.current, 120) : null,
+    },
+  };
+}
+
+function taskProgressFromProjection(
+  projection: OrchestrationV2ThreadProjection,
+  latestRunId: RunId | null,
+) {
+  const runs = new Map(projection.runs.map((run) => [run.id, run]));
+  const ordinal = (runId: RunId | null) => (runId === null ? -1 : (runs.get(runId)?.ordinal ?? -1));
+  const list = projection.plans
+    .filter((plan) => plan.kind === "todo_list")
+    .filter((plan) => plan.status !== "superseded")
+    .toSorted((left, right) => ordinal(left.runId) - ordinal(right.runId))
+    .at(-1);
+  if (list === undefined) return {};
+  const runId = list.reportedByRunId ?? list.runId;
+  return taskProgressForShell({
+    completed: list.steps.filter((step) => step.status === "completed").length,
+    total: list.steps.length,
+    current: list.steps.find((step) => step.status === "running")?.text ?? null,
+    runId,
+    runStatus: runId === null ? null : (runs.get(runId)?.status ?? null),
+    latestRunId,
+  });
+}
+
 export function threadShellFromProjection(
   projection: OrchestrationV2ThreadProjection,
 ): OrchestrationV2ThreadShell {
@@ -2411,6 +2469,7 @@ export function threadShellFromProjection(
     ...(runningSubagentCount > 0 || pendingBackgroundTasks.some((task) => task.kind === "subagent")
       ? { runningSubagentCount }
       : {}),
+    ...taskProgressFromProjection(projection, latestRun?.id ?? null),
     providerInstanceHistory: providerInstanceHistoryForShell({
       threadId: projection.thread.id,
       providerThreads: projection.providerThreads,
@@ -2599,6 +2658,7 @@ type ShellThreadState = {
   readonly hasActionableProposedPlan: boolean;
   readonly pendingBackgroundTasks: OrchestrationV2ThreadShell["pendingBackgroundTasks"];
   readonly runningSubagentCount: number;
+  readonly taskProgress?: OrchestrationV2ThreadShell["taskProgress"];
   readonly providerInstanceHistory: OrchestrationV2ThreadShell["providerInstanceHistory"];
   readonly goal: OrchestrationV2ThreadShell["goal"];
   readonly itemCount: number;
@@ -2698,6 +2758,7 @@ function shellFromState(input: {
     (input.state.pendingBackgroundTasks?.some((task) => task.kind === "subagent") ?? false)
       ? { runningSubagentCount: input.state.runningSubagentCount }
       : {}),
+    ...(input.state.taskProgress === undefined ? {} : { taskProgress: input.state.taskProgress }),
     providerInstanceHistory: input.state.providerInstanceHistory,
     goal: input.state.goal,
     itemCount: input.state.itemCount,
@@ -11654,8 +11715,40 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE plan.thread_id = t.thread_id
                   AND plan.kind = 'proposed_plan'
                   AND plan.status = 'active'
-              ) AS has_actionable_proposed_plan
+              ) AS has_actionable_proposed_plan,
+              json_array_length(task_list.payload_json, '$.steps') AS task_list_total,
+              (
+                SELECT SUM(json_extract(step.value, '$.status') = 'completed')
+                FROM json_each(task_list.payload_json, '$.steps') step
+              ) AS task_list_completed,
+              (
+                SELECT json_extract(step.value, '$.text')
+                FROM json_each(task_list.payload_json, '$.steps') step
+                WHERE json_extract(step.value, '$.status') = 'running'
+                ORDER BY step.key LIMIT 1
+              ) AS task_list_current,
+              task_list_run.run_id AS task_list_run_id,
+              task_list_run.status AS task_list_run_status
             FROM orchestration_v2_projection_threads t
+            -- Pick the list by rowid first, so only its payload is read.
+            LEFT JOIN orchestration_v2_projection_plans task_list
+              ON task_list.rowid = ${
+                awarenessOnly
+                  ? sql`NULL`
+                  : sql`(
+              SELECT plan.rowid
+              FROM orchestration_v2_projection_plans plan
+              LEFT JOIN orchestration_v2_projection_runs owner ON owner.run_id = plan.run_id
+              WHERE plan.thread_id = t.thread_id
+                AND plan.kind = 'todo_list' AND plan.status <> 'superseded'
+              ORDER BY owner.ordinal DESC, plan.rowid DESC
+              LIMIT 1
+            )`
+              }
+            LEFT JOIN orchestration_v2_projection_runs task_list_run
+              ON task_list_run.run_id = COALESCE(
+                json_extract(task_list.payload_json, '$.reportedByRunId'), task_list.run_id
+              )
             LEFT JOIN orchestration_v2_projection_runs active ON active.run_id = (
               SELECT r.run_id
               FROM orchestration_v2_projection_runs r
@@ -12454,6 +12547,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           hasActionableProposedPlan: row.has_actionable_proposed_plan === 1,
           pendingBackgroundTasks,
           runningSubagentCount,
+          ...taskProgressForShell({
+            completed: row.task_list_completed ?? 0,
+            total: row.task_list_total ?? 0,
+            current: row.task_list_current,
+            runId: row.task_list_run_id,
+            runStatus: row.task_list_run_status,
+            latestRunId,
+          }),
           providerInstanceHistory: providerInstanceHistoryForShell({
             threadId: thread.id,
             providerThreads: providerThreadsByThreadId.get(thread.id) ?? [],

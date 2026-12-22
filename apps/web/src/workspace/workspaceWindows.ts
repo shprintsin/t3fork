@@ -14,6 +14,8 @@ const SCREEN_WINDOW_PARAM = "screenWindow";
 const SCREEN_PARAM = "screen";
 const SCREEN_WINDOW_SESSION_KEY = "t3fork:screen-window";
 const SHOWN_SCREEN_SESSION_KEY = "t3fork:screen-window:shown";
+const BOARD_WINDOW_PARAM = "boardWindow";
+const BOARD_WINDOW_SESSION_KEY = "t3fork:board-window";
 const HANDOFF_CHANNEL = "t3fork:workspace-windows";
 const HANDOFF_TIMEOUT_MS = 1_500;
 
@@ -80,6 +82,13 @@ export const isPaneWindow = paneWindowId !== null;
 
 export const isScreenWindow =
   !isPaneWindow && resolveWindowId(SCREEN_WINDOW_PARAM, SCREEN_WINDOW_SESSION_KEY) !== null;
+
+/**
+ * A pane window that opened on the control board. The marker is the window's own id, since a
+ * browser copies sessionStorage into the windows it opens.
+ */
+export const isBoardWindow =
+  isPaneWindow && resolveWindowId(BOARD_WINDOW_PARAM, BOARD_WINDOW_SESSION_KEY) === paneWindowId;
 
 /** Any window but the main one, which alone runs app-wide work such as notifications. */
 export const isSecondaryWindow = isPaneWindow || isScreenWindow;
@@ -207,6 +216,25 @@ export async function openScreenWindow(
     "_blank",
     at ? `popup,left=${Math.round(at.x)},top=${Math.round(at.y)}` : "popup",
   );
+  if (opened === null) return false;
+  opened.opener = null;
+  return true;
+}
+
+/** Opens a window that shows the control board, on another monitor when there is one. */
+export async function openBoardWindow(): Promise<boolean> {
+  const windowId = randomUUID();
+  const search = new URLSearchParams({
+    [PANE_WINDOW_PARAM]: windowId,
+    [BOARD_WINDOW_PARAM]: windowId,
+  });
+  const route = `${routeFor(null)}?${search}`;
+  const bridge = window.desktopBridge;
+  if (bridge?.openPaneWindow) {
+    await bridge.openPaneWindow(route, "otherDisplay");
+    return true;
+  }
+  const opened = window.open(route, "_blank", "popup");
   if (opened === null) return false;
   opened.opener = null;
   return true;

@@ -59,6 +59,8 @@ import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
 import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state/server";
 import { environmentShell } from "./state/shell";
+import { useBoardStore } from "./board/boardStore";
+import { startSessionQueue } from "./sessionQueue/sessionQueueRunner";
 import { installWorkspaceCommands } from "./workspace/workspaceCommands";
 import { isTarget, useWorkspaceLayoutStore } from "./workspace/workspaceLayoutStore";
 import { isSecondaryWindow, startWorkspaceWindowHandoff } from "./workspace/workspaceWindows";
@@ -289,7 +291,10 @@ export function startAppServices(): AppRouter {
   void whenLocaleReady().then(() => startDocumentTitle(router));
   startKeybindingsUpdateToasts();
   // The main window notifies for every thread; a pane window doing so too would double each one.
-  if (!isSecondaryWindow) startThreadNotifications(appAtomRegistry, router);
+  if (!isSecondaryWindow) {
+    startThreadNotifications(appAtomRegistry, router);
+    startSessionQueue();
+  }
   startHostEnvironmentLookup();
   appAtomRegistry.subscribe(primaryRelayTracingAllowedAtom, setServerRelayTelemetry, {
     immediate: true,
@@ -305,10 +310,10 @@ export function startAppServices(): AppRouter {
   startPreviewTitleRecording();
   startBrowserProfileReporting();
   installWorkspaceCommands(router);
-  startWorkspaceWindowHandoff(
-    (target) => useWorkspaceLayoutStore.getState().adoptThread(target),
-    isTarget,
-  );
+  startWorkspaceWindowHandoff((target) => {
+    useBoardStore.getState().setOpen(false);
+    useWorkspaceLayoutStore.getState().adoptThread(target);
+  }, isTarget);
   registerOpenFavoriteEditorCommand();
   startThreadOverlayRetention(router);
   // Drafts promote as their server threads arrive, wherever the user is.

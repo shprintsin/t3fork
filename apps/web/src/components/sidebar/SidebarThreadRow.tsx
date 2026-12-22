@@ -31,6 +31,7 @@ import {
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { SessionNoteLine } from "../../sessionMeta/SessionStageLabel";
 import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 import {
   AuthOrchestrationOperateScope,
@@ -414,6 +415,7 @@ function SidebarThreadTooltip({
           ) : null
         }
       >
+        <SessionNoteLine threadRef={scopeThreadRef(thread.environmentId, thread.id)} />
         {projectDisplayName ? (
           <div className="flex min-w-0 items-center gap-2">
             {project ? (

@@ -128,26 +128,33 @@ export function openWindow(
   newId: () => string,
 ): WorkspaceLayout {
   const last = layout.tabs.at(-1)!;
-  const panes = listPanes(last.root);
-  const free = panes.find((pane) => pane.target === null);
-  if (free) {
+  const free = listPanes(last.root).find((pane) => pane.target === null);
+  const pane: WorkspacePane = free ? { ...free, target } : { kind: "pane", id: newId(), target };
+  const root = joinScreen(last.root, pane, newId);
+  if (root !== null) {
     return updateTab(activateTab(layout, last.id), last.id, (tab) =>
-      withLayout(tab, setPaneTarget(tab, free.id, target).root, free.id),
+      withLayout(tab, root, pane.id),
     );
-  }
-  if (panes.length < WINDOWS_PER_SCREEN) {
-    const added: WorkspacePane = { kind: "pane", id: newId(), target };
-    return updateTab(activateTab(layout, last.id), last.id, (tab) => {
-      const largest = paneRects(tab.root).reduce((best, rect) =>
-        rect.width * rect.height > best.width * best.height + EPSILON ? rect : best,
-      );
-      const side = largest.width * SCREEN_ASPECT >= largest.height ? "right" : "down";
-      const root = placeBeside(tab.root, largest.paneId, added, side, newId);
-      return root === null ? tab : withLayout(tab, root, added.id);
-    });
   }
   const screen = createTab(newId, target);
   return { tabs: [...layout.tabs, screen], activeTabId: screen.id };
+}
+
+/** Puts a window in a screen's empty window or in half of its largest one; null when it is full. */
+function joinScreen(
+  root: WorkspaceNode,
+  pane: WorkspacePane,
+  newId: () => string,
+): WorkspaceNode | null {
+  const panes = listPanes(root);
+  const free = panes.find((candidate) => candidate.target === null);
+  if (free) return mapNode(root, (node) => (node === free ? pane : node));
+  if (panes.length >= WINDOWS_PER_SCREEN) return null;
+  const largest = paneRects(root).reduce((best, rect) =>
+    rect.width * rect.height > best.width * best.height + EPSILON ? rect : best,
+  );
+  const side = largest.width * SCREEN_ASPECT >= largest.height ? "right" : "down";
+  return placeBeside(root, largest.paneId, pane, side, newId);
 }
 
 /** Shows the screen holding a pane and focuses the pane there. */
@@ -388,16 +395,17 @@ function placeBeside(
   pane: WorkspacePane,
   side: PaneDirection,
   newId: () => string,
+  ratio = 0.5,
 ): WorkspaceNode | null {
   const direction: SplitDirection = side === "left" || side === "right" ? "row" : "column";
   const before = side === "left" || side === "up";
   return mapNode(root, (node) =>
-    node.kind === "pane" && node.id === targetId
+    node.id === targetId
       ? {
           kind: "split",
           id: newId(),
           direction,
-          ratio: 0.5,
+          ratio,
           first: before ? pane : node,
           second: before ? node : pane,
         }
@@ -500,11 +508,158 @@ export function closePane(tab: WorkspaceTab, paneId: string): WorkspaceTab | nul
   return withLayout(tab, root, focusedPaneId);
 }
 
-function siblingOf(node: WorkspaceNode, paneId: string): WorkspaceNode | null {
+function parentOf(node: WorkspaceNode, paneId: string): WorkspaceSplit | null {
   if (node.kind === "pane") return null;
-  if (node.first.kind === "pane" && node.first.id === paneId) return node.second;
-  if (node.second.kind === "pane" && node.second.id === paneId) return node.first;
-  return siblingOf(node.first, paneId) ?? siblingOf(node.second, paneId);
+  if (node.first.id === paneId || node.second.id === paneId) return node;
+  return parentOf(node.first, paneId) ?? parentOf(node.second, paneId);
+}
+
+function siblingOf(node: WorkspaceNode, paneId: string): WorkspaceNode | null {
+  const parent = parentOf(node, paneId);
+  if (parent === null) return null;
+  return parent.first.id === paneId ? parent.second : parent.first;
+}
+
+/** A window closed on purpose, with what it takes to put it back where it was. */
+export interface ClosedPane {
+  readonly kind: "pane";
+  readonly pane: WorkspacePane;
+  readonly pinned: boolean;
+  readonly tabId: string;
+  /** What stood beside it: the node that took its space, then the windows inside that node. */
+  readonly beside: readonly string[];
+  readonly side: PaneDirection;
+  readonly ratio: number;
+}
+
+export interface ClosedScreen {
+  readonly kind: "screen";
+  readonly tab: WorkspaceTab;
+  readonly index: number;
+}
+
+export type ClosedWindow = ClosedPane | ClosedScreen;
+
+/** What closing a screen takes away; null when it only holds empty windows. */
+export function closedScreen(layout: WorkspaceLayout, tabId: string): ClosedWindow | null {
+  const index = layout.tabs.findIndex((tab) => tab.id === tabId);
+  const tab = layout.tabs[index];
+  if (!tab || listPanes(tab.root).every((pane) => pane.target === null)) return null;
+  return { kind: "screen", tab, index };
+}
+
+/** What closing a window of the active screen takes away; its last window takes the screen along. */
+export function closedPane(layout: WorkspaceLayout, paneId: string): ClosedWindow | null {
+  const tab = activeTab(layout);
+  const pane = findPane(tab.root, paneId);
+  if (pane === null || pane.target === null) return null;
+  const parent = parentOf(tab.root, paneId);
+  if (parent === null) return closedScreen(layout, tab.id);
+  const before = parent.first === pane;
+  const sibling = before ? parent.second : parent.first;
+  const row = parent.direction === "row";
+  return {
+    kind: "pane",
+    pane,
+    pinned: isPanePinned(tab, paneId),
+    tabId: tab.id,
+    beside: [sibling.id, ...listPanes(sibling).map((shown) => shown.id)],
+    side: before ? (row ? "left" : "up") : row ? "right" : "down",
+    ratio: parent.ratio,
+  };
+}
+
+/**
+ * Puts a closed window back beside its old neighbour, else in the active screen, else in a screen
+ * of its own. A thread that some window shows by now takes focus there instead.
+ */
+export function reopenClosed(
+  layout: WorkspaceLayout,
+  closed: ClosedWindow,
+  newId: () => string,
+): WorkspaceLayout {
+  const panes = layout.tabs.flatMap((tab) => listPanes(tab.root));
+  const ids = new Set(panes.map((pane) => pane.id));
+  const key = (pane: WorkspacePane) => targetKey(pane.target);
+  const shown = (pane: WorkspacePane) =>
+    pane.target === null ? undefined : panes.find((other) => key(other) === key(pane));
+
+  if (closed.kind === "screen") {
+    const root = mapNode(closed.tab.root, (node) =>
+      node.kind === "pane" && (ids.has(node.id) || shown(node)) ? null : node,
+    );
+    if (root === null || listPanes(root).every((pane) => pane.target === null)) {
+      const open = listPanes(closed.tab.root).map(shown).find(Boolean);
+      return open ? focusWindow(layout, open.id) : layout;
+    }
+    const taken = layout.tabs.some((tab) => tab.id === closed.tab.id);
+    const focused = findPane(root, closed.tab.focusedPaneId) ?? listPanes(root)[0]!;
+    const screen = withLayout(
+      taken ? { ...closed.tab, id: newId() } : closed.tab,
+      root,
+      focused.id,
+    );
+    // Closing the last screen left an empty one in its place.
+    const tabs = panes.length === 1 && panes[0]!.target === null ? [] : [...layout.tabs];
+    tabs.splice(closed.index, 0, screen);
+    return { tabs, activeTabId: screen.id };
+  }
+
+  const open = shown(closed.pane);
+  if (open) return focusWindow(layout, open.id);
+  const pane = ids.has(closed.pane.id) ? { ...closed.pane, id: newId() } : closed.pane;
+  const pinned = closed.pinned ? [pane.id] : [];
+  const show = (tab: WorkspaceTab, root: WorkspaceNode) =>
+    updateTab(activateTab(layout, tab.id), tab.id, () =>
+      withLayout(
+        { ...tab, pinnedPaneIds: [...(tab.pinnedPaneIds ?? []), ...pinned] },
+        root,
+        pane.id,
+      ),
+    );
+  const home = layout.tabs.find((tab) => tab.id === closed.tabId);
+  if (home && listPanes(home.root).length < MAX_PANES_PER_TAB) {
+    for (const nodeId of closed.beside) {
+      const root = placeBeside(home.root, nodeId, pane, closed.side, newId, closed.ratio);
+      if (root !== null && root !== home.root) return show(home, root);
+    }
+  }
+  const active = activeTab(layout);
+  const root = joinScreen(active.root, pane, newId);
+  if (root !== null) return show(active, root);
+  return addTab(layout, {
+    id: newId(),
+    root: pane,
+    focusedPaneId: pane.id,
+    ...(closed.pinned ? { pinnedPaneIds: pinned } : {}),
+  });
+}
+
+/** The same screens under new ids, so two workspaces never share a window. */
+export function copyLayout(layout: WorkspaceLayout, newId: () => string): WorkspaceLayout {
+  const ids = new Map<string, string>();
+  const fresh = (id: string) => {
+    const known = ids.get(id);
+    if (known !== undefined) return known;
+    const next = newId();
+    ids.set(id, next);
+    return next;
+  };
+  const copy = (node: WorkspaceNode): WorkspaceNode =>
+    node.kind === "pane"
+      ? { ...node, id: fresh(node.id) }
+      : { ...node, id: fresh(node.id), first: copy(node.first), second: copy(node.second) };
+  return {
+    tabs: layout.tabs.map((tab) => ({
+      id: fresh(tab.id),
+      root: copy(tab.root),
+      focusedPaneId: fresh(tab.focusedPaneId),
+      ...(tab.zoomedPaneId ? { zoomedPaneId: fresh(tab.zoomedPaneId) } : {}),
+      ...(tab.minimizedPaneIds ? { minimizedPaneIds: tab.minimizedPaneIds.map(fresh) } : {}),
+      ...(tab.pinnedPaneIds ? { pinnedPaneIds: tab.pinnedPaneIds.map(fresh) } : {}),
+    })),
+    activeTabId: fresh(layout.activeTabId),
+  };
 }
 
 function setPaneTarget(

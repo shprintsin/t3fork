@@ -276,6 +276,32 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
+  it.effect("gives Ctrl+Tab to recent sessions in configs saved with it on screens", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [
+        { key: "ctrl+tab", command: "thread.recent.next", when: "isDesktop" },
+        { key: "ctrl+shift+tab", command: "thread.recent.previous", when: "isDesktop" },
+        { key: "ctrl+tab", command: "tab.next" },
+        { key: "ctrl+shift+tab", command: "tab.previous" },
+      ]);
+
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+
+      const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
+      assert.deepEqual(
+        persisted.filter(({ command }) => command === "tab.next" || command === "tab.previous"),
+        [
+          { key: "ctrl+pagedown", command: "tab.next" },
+          { key: "ctrl+pageup", command: "tab.previous" },
+          { key: "ctrl+tab", command: "tab.next", when: "!isDesktop" },
+          { key: "ctrl+shift+tab", command: "tab.previous", when: "!isDesktop" },
+        ],
+      );
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
   it.effect("skips conflicting default keybindings on startup and logs a detailed warning", () => {
     const messages: string[] = [];
     const logger = Logger.make(({ message }) => {

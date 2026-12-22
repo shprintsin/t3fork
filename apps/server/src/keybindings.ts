@@ -167,6 +167,20 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
     rule: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
     replaceAlongsideWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
   },
+  // Saved configs keep these after the recent-session rules, and the last match wins, so on
+  // desktop Ctrl+Tab would go on stepping through screens.
+  {
+    id: "tab.next:ctrl+pagedown",
+    alongside: { key: "ctrl+tab", command: "tab.next" },
+    rule: { key: "ctrl+pagedown", command: "tab.next" },
+    replaceAlongsideWith: { key: "ctrl+tab", command: "tab.next", when: "!isDesktop" },
+  },
+  {
+    id: "tab.previous:ctrl+pageup",
+    alongside: { key: "ctrl+shift+tab", command: "tab.previous" },
+    rule: { key: "ctrl+pageup", command: "tab.previous" },
+    replaceAlongsideWith: { key: "ctrl+shift+tab", command: "tab.previous", when: "!isDesktop" },
+  },
 ];
 
 function keybindingShortcutContext(rule: KeybindingRule): string | null {

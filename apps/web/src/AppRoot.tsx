@@ -13,6 +13,7 @@ import { installChatRouteCommands } from "./shortcuts/chatRouteCommands";
 import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommands";
 import { useStableCallback } from "./hooks/useStableCallback";
 import { appAtomRegistry } from "./rpc/atomRegistry";
+import { startRemoteHealthNotices } from "./remoteHealth/remoteHealthNotices";
 import { isSecondaryWindow } from "./workspace/workspaceWindows";
 
 import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
@@ -37,6 +38,7 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
       stop.push(
         startBackgroundThreadAnnouncements(appAtomRegistry, router, m),
         startGuideRunNotifications(appAtomRegistry, router, m),
+        startRemoteHealthNotices(router, m),
       );
       if (isElectron) stop.push(startDesktopUpdateLaunchNotice(m));
     }
