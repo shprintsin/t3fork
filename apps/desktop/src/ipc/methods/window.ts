@@ -440,6 +440,13 @@ export const showContextMenu = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const openBrowserFile = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.OPEN_BROWSER_FILE_CHANNEL,
+  payload: Schema.String,
+  result: Schema.Boolean,
+  handler: ElectronShell.openBrowserFile,
+});
+
 export const openExternal = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.OPEN_EXTERNAL_CHANNEL,
   payload: Schema.String,
@@ -603,6 +610,50 @@ export const pasteAsText = DesktopIpc.makeIpcMethod({
 });
 
 const PANE_WINDOW_ROUTE_MAX_LENGTH = 2_048;
+
+export const captureScreenThumbnail = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.CAPTURE_SCREEN_THUMBNAIL_CHANNEL,
+  payload: Schema.Struct({
+    x: Schema.Finite,
+    y: Schema.Finite,
+    width: Schema.Finite,
+    height: Schema.Finite,
+  }),
+  result: Schema.NullOr(Schema.String),
+  handler: Effect.fn("desktop.ipc.window.captureScreenThumbnail")(function* (rect, event) {
+    if (!event) return null;
+    const owner = yield* (yield* ElectronWindow.ElectronWindow).appWindowFor(event.sender.id);
+    if (Option.isNone(owner) || !owner.value.isVisible()) return null;
+    const contents = owner.value.webContents;
+    return yield* Effect.promise(async () => {
+      try {
+        const zoom = contents.getZoomFactor();
+        const area = {
+          x: Math.round(rect.x * zoom),
+          y: Math.round(rect.y * zoom),
+          width: Math.round(rect.width * zoom),
+          height: Math.round(rect.height * zoom),
+        };
+        const bounds = owner.value.getContentBounds();
+        if (
+          area.width < 1 ||
+          area.height < 1 ||
+          area.x < 0 ||
+          area.y < 0 ||
+          area.x + area.width > bounds.width + 1 ||
+          area.y + area.height > bounds.height + 1
+        )
+          return null;
+        const image = await contents.capturePage(area);
+        if (image.isEmpty()) return null;
+        const thumbnail = image.resize({ width: Math.min(area.width, 720), quality: "good" });
+        return `data:image/jpeg;base64,${thumbnail.toJPEG(72).toString("base64")}`;
+      } catch {
+        return null;
+      }
+    });
+  }),
+});
 
 export const openPaneWindow = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.OPEN_PANE_WINDOW_CHANNEL,

@@ -105,7 +105,7 @@ import {
   popOutPane,
 } from "../workspace/paneWindowActions";
 import { activeTab } from "../workspace/workspaceLayout";
-import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
+import { useSingleWindow, useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
 import { useNotesStore } from "../notes/notesStore";
 import { isPaneWindow, isSecondaryWindow } from "../workspace/workspaceWindows";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -545,6 +545,7 @@ function OpenCommandPaletteDialog(props: {
     highlightClearedRef.current = true;
     setHighlightedItemValue(null);
   }
+  const singleWindow = useSingleWindow((state) => state.enabled);
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const boringSidebarEnabled = useClientSettings((settings) =>
     settings.labsWarningAccepted ? settings.boringSidebarEnabled : null,
@@ -2124,6 +2125,14 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  actionItems.push({
+    kind: "action",
+    value: "action:single-window",
+    title: singleWindow ? gt`Restore split view` : gt`Single window`,
+    searchTerms: ["pane", "split", "window", "mode"],
+    icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+    run: async () => useSingleWindow.getState().toggle(),
+  });
   for (const item of [
     {
       value: "action:pane-split-right",
@@ -2226,6 +2235,7 @@ function OpenCommandPaletteDialog(props: {
       run: () => useWorkspaceLayoutStore.getState().setOverview(true),
     },
   ] as const) {
+    if (singleWindow) break;
     actionItems.push({
       kind: "action",
       value: item.value,

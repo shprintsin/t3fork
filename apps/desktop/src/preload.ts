@@ -152,6 +152,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     return () => ipcRenderer.removeListener(IpcChannels.TRACKPAD_SCROLL_END_CHANNEL, handler);
   },
   revealWindow: () => ipcRenderer.invoke(IpcChannels.REVEAL_WINDOW_CHANNEL),
+  captureScreenThumbnail: (rect) =>
+    ipcRenderer.invoke(IpcChannels.CAPTURE_SCREEN_THUMBNAIL_CHANNEL, rect),
   openPaneWindow: (route, at) =>
     ipcRenderer.invoke(IpcChannels.OPEN_PANE_WINDOW_CHANNEL, at ? { route, at } : { route }),
   allowThreadPopout: (name) => ipcRenderer.invoke(IpcChannels.ALLOW_THREAD_POPOUT_CHANNEL, name),
@@ -288,6 +290,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   cancelProviderAuthCallback: (url: string) =>
     ipcRenderer.invoke(IpcChannels.CANCEL_PROVIDER_AUTH_CALLBACK_CHANNEL, url),
   startFileDrag: (input) => ipcRenderer.invoke(IpcChannels.START_FILE_DRAG_CHANNEL, input),
+  openBrowserFile: (path: string) =>
+    ipcRenderer.invoke(IpcChannels.OPEN_BROWSER_FILE_CHANNEL, path),
   openExternal: (url: string) => ipcRenderer.invoke(IpcChannels.OPEN_EXTERNAL_CHANNEL, url),
   readMedia: (url: string) => ipcRenderer.invoke(IpcChannels.READ_MEDIA_CHANNEL, url),
   writeClipboardPng: (png: Uint8Array) =>

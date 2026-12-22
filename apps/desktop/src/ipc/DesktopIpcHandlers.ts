@@ -53,6 +53,7 @@ import {
   getPreferredSystemLanguages,
   getPrimaryPasteEnabled,
   getWindowFullscreenState,
+  openBrowserFile,
   openExternal,
   readMedia,
   writeClipboardPng,
@@ -61,6 +62,7 @@ import {
   checkSystemPermission,
   pasteAsText,
   probeRemoteEditors,
+  captureScreenThumbnail,
   openPaneWindow,
   revealWindow,
   allowThreadPopout,
@@ -174,6 +176,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(pickThemeFiles);
   yield* ipc.handle(setTheme);
   yield* ipc.handle(showContextMenu);
+  yield* ipc.handle(openBrowserFile);
   yield* ipc.handle(openExternal);
   yield* ipc.handle(readMedia);
   yield* ipc.handle(writeClipboardPng);
@@ -186,6 +189,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(appleSpeechTranscribe);
   yield* ipc.handle(pasteAsText);
   yield* ipc.handle(revealWindow);
+  yield* ipc.handle(captureScreenThumbnail);
   yield* ipc.handle(openPaneWindow);
   yield* ipc.handle(allowThreadPopout);
   yield* ipc.handle(revealThreadPopout);

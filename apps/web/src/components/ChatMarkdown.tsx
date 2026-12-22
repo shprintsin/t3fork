@@ -1382,7 +1382,22 @@ function useChatMarkdownState(
         }
         onOpenInSystemBrowser={
           threadRef && isBrowserPreviewFile(fileLinkMeta.filePath)
-            ? () => openMarkdownFileInSystemBrowser(fileLinkMeta.filePath)
+            ? async () => {
+                const path = resolvePathLinkTarget(
+                  (await resolveHostPath()).absolutePath,
+                  cwd ?? "",
+                );
+                if (
+                  isClientHost &&
+                  canOperateHost &&
+                  window.desktopBridge?.openBrowserFile &&
+                  readEnvironmentScope(threadRef.environmentId, AuthFilesystemReadScope)
+                ) {
+                  if (await window.desktopBridge.openBrowserFile(path))
+                    return AsyncResult.success(undefined);
+                }
+                return openMarkdownFileInSystemBrowser(path);
+              }
             : undefined
         }
       >

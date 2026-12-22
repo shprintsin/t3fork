@@ -14,7 +14,7 @@ import {
   type SplitDirection,
 } from "./workspaceLayout";
 import { useNotesStore } from "../notes/notesStore";
-import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
+import { useSingleWindow, useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 
 const CHAT_ROUTE_ID = "/_chat";
 
@@ -56,12 +56,13 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
     router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
     !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
     !isCommandPaletteOpen();
+  const panesVisible = () => !useSingleWindow.getState().enabled && when();
   const removeSwipe = installTabSwipe(
     (step) => {
       if (!store().overview) store().stepScreen(step);
     },
     (zoomOut) => store().setOverview(zoomOut),
-    when,
+    panesVisible,
   );
   const removeCommands = registerCommands(
     {
@@ -92,16 +93,22 @@ export function installWorkspaceCommands(router: AnyRouter): () => void {
       "pane.focusUp": focus("up"),
       "pane.focusDown": focus("down"),
       ...focusNumbered,
-      "composer.focus": run(() => focusComposer(activeTab(store()).focusedPaneId)),
-      "notes.toggle": run(() => useNotesStore.getState().toggle()),
       "tab.new": run(() => store().newWindow()),
       "tab.next": run(() => store().stepScreen(1)),
       "tab.previous": run(() => store().stepScreen(-1)),
       "tab.overview": run(() => store().setOverview(!store().overview)),
     },
+    { when: panesVisible },
+  );
+  const removeCommon = registerCommands(
+    {
+      "composer.focus": run(() => focusComposer(activeTab(store()).focusedPaneId)),
+      "notes.toggle": run(() => useNotesStore.getState().toggle()),
+    },
     { when },
   );
   return () => {
+    removeCommon();
     removeSwipe();
     removeCommands();
   };

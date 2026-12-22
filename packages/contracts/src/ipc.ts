@@ -1156,6 +1156,12 @@ export interface DesktopBridge {
    * Opens an app window on an in-app route (`/env/thread?…`), so a pane can move to another
    * monitor; `at` is a screen point the window's title bar opens under.
    */
+  captureScreenThumbnail?: (rect: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }) => Promise<string | null>;
   /** `at` is a screen point to open at, or "otherDisplay" to fill a monitor other than this one. */
   openPaneWindow?: (route: string, at?: { x: number; y: number } | "otherDisplay") => Promise<void>;
   /**
@@ -1246,6 +1252,7 @@ export interface DesktopBridge {
   receiveProviderAuthCallback: (authorizationUrl: string) => Promise<string>;
   cancelProviderAuthCallback: (authorizationUrl: string) => Promise<void>;
   startFileDrag: (input: { environmentId: EnvironmentId; path: string }) => Promise<boolean>;
+  openBrowserFile?: (path: string) => Promise<boolean>;
   openExternal: (url: string) => Promise<boolean>;
   /** Reads http(s) media in the main process, outside renderer CORS and CSP; null on network failure. */
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;

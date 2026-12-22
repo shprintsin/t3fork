@@ -30,6 +30,7 @@ import {
   splitPane,
   swapPanes,
   swapWindows,
+  dropWindow,
   isPanePinned,
   togglePanePin,
   toggleZoom,
@@ -291,6 +292,20 @@ describe("windows", () => {
     const [a] = paneIds(first);
     const [b] = paneIds(second);
     let layout: WorkspaceLayout = { tabs: [first, second], activeTabId: first.id };
+    const moved = dropWindow(layout, a!, b!, "left", newId);
+    expect(moved.tabs[0]!.id).toBe(first.id);
+    expect(listPanes(moved.tabs[0]!.root)[0]!.target).toBeNull();
+    expect(paneIds(moved.tabs[1]!)).toEqual([a, b]);
+    const minimized = minimizePane(moved.tabs[1]!, a!);
+    const restored = dropWindow(
+      { ...moved, tabs: [moved.tabs[0]!, minimized] },
+      a!,
+      moved.tabs[0]!.focusedPaneId,
+      "center",
+      newId,
+    );
+    expect(paneIds(restored.tabs[0]!)).toEqual([a]);
+    expect(minimizedPanes(restored.tabs[1]!)).toEqual([]);
     layout = swapWindows(layout, a!, b!);
     expect(paneIds(layout.tabs[0]!)[0]).toBe(b);
     expect(layout.tabs[0]!.focusedPaneId).toBe(b);

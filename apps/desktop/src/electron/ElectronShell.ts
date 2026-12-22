@@ -11,6 +11,31 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 import * as Electron from "electron";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as NodeURL from "node:url";
+
+// Generic external links stay web-only. Only this document action can launch local files.
+export const openBrowserFile = Effect.fn("ElectronShell.openBrowserFile")(function* (path: string) {
+  const paths = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const allowed = (value: string) =>
+    paths.isAbsolute(value) &&
+    !/^[\\/]{2}/.test(value) &&
+    /\.(?:html?|pdf)$/i.test(value) &&
+    (paths.sep !== "\\" || /^[a-z]:[\\/][^:]*$/i.test(value));
+  if (!allowed(path)) return false;
+  const file = yield* fs.realPath(path).pipe(Effect.orElseSucceed(() => null));
+  if (!file || !allowed(file)) return false;
+  const info = yield* fs.stat(file).pipe(Effect.orElseSucceed(() => null));
+  if (info?.type !== "File") return false;
+  return yield* Effect.promise(() =>
+    Electron.shell.openExternal(NodeURL.pathToFileURL(file).href).then(
+      () => true,
+      () => false,
+    ),
+  );
+});
 
 // Remote editor deep links and local editor file links must reach the OS handler.
 const SAFE_WEB_PROTOCOLS = new Set(["http:", "https:"]);

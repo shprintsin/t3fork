@@ -57,7 +57,10 @@ import {
   GitBranchIcon,
   PinIcon,
   PinOffIcon,
+  SquareIcon,
+  SquareCheckIcon,
   SquarePenIcon,
+  SquareTerminalIcon,
   TerminalIcon,
   Undo2Icon,
   UnplugIcon,
@@ -86,6 +89,7 @@ import { useThreadSelectionStore } from "../../threadSelectionStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useEnvironmentQuery } from "../../state/query";
+import { usePreparedConnection } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import {
   readEnvironmentScope,
@@ -236,6 +240,35 @@ export function JumpHintBadge(props: { label: string }) {
 // does not shift under the pointer when the hint is narrower (⌘N on macOS).
 export const JUMP_HINT_SLOT_CLASS_NAME =
   "grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1 [&>:not([data-jump-hint])]:invisible";
+
+function SessionMachine(props: {
+  environmentId: EnvironmentId;
+  label: string;
+  machine: EnvironmentMachineKind;
+}) {
+  const prepared = usePreparedConnection(props.environmentId);
+  const ssh = prepared._tag === "Some" && prepared.value.target._tag === "SshConnectionTarget";
+  const label = ssh ? `SSH · ${props.label}` : props.label;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <span
+          role="img"
+          aria-label={label}
+          className="inline-flex shrink-0 items-center text-icon-muted"
+        />
+      }
+      side="top"
+      label={label}
+    >
+      {ssh ? (
+        <SquareTerminalIcon aria-hidden className="size-3.5" />
+      ) : (
+        <EnvironmentMachineIcon aria-hidden kind={props.machine} className="size-3.5" />
+      )}
+    </SharedTooltipTrigger>
+  );
+}
 
 function WorkingDuration(props: { environmentId: EnvironmentId; startedAt: string | null }) {
   const startedMs = props.startedAt !== null ? Date.parse(props.startedAt) : Number.NaN;
@@ -882,6 +915,9 @@ type SidebarThreadRowProps = {
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
   // "outline" is a row under a thread group.
+  nested?: boolean;
+  sessionTint?: ProjectIconColor | undefined;
+  sessionToggle?: React.ReactNode;
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
   /** One-line rows: the status shows as its icon in the time's place, and the row is denser. */
   iconStatus?: boolean | undefined;
@@ -1076,6 +1112,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const isRegeneratingTitle = thread.titleRegeneration != null;
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);
+  const selecting = useThreadSelectionStore((state) => state.selecting) && !props.preview;
   const isSelected = useThreadSelectionStore((state) => state.selectedThreadKeys.has(threadKey));
   const openPrLink = useOpenPrLink();
   const runningTerminalIds = useThreadRunningTerminalIds({
@@ -1183,6 +1220,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const threadPrefetch = useThreadIntentPrefetch(threadRef);
   // A preview's sample thread does not exist on the server, so hovering it fetches nothing.
   const intentPrefetch = props.preview ? NO_INTENT_PREFETCH : threadPrefetch;
+  const SelectionIcon = isSelected ? SquareCheckIcon : SquareIcon;
+  const selectionMark = selecting ? (
+    <SelectionIcon
+      aria-hidden
+      className={cn("size-4 shrink-0", isSelected ? "text-primary" : "text-icon-muted")}
+    />
+  ) : null;
   const handleClick = (event: ReactMouseEvent) => {
     onThreadClick(event, threadRef);
   };
@@ -1205,9 +1249,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     }
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    onThreadActivate(threadRef);
+    if (selecting) useThreadSelectionStore.getState().toggleThread(threadKey);
+    else onThreadActivate(threadRef);
   };
   const handleDoubleClick = (event: ReactMouseEvent) => {
+    if (selecting) return;
     if (
       !readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope) ||
       isRenaming ||
@@ -1575,19 +1621,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : null;
   const compactEnvironment =
     props.environmentLabel === null ? null : (
-      <SharedTooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={props.environmentLabel}
-            className="inline-flex shrink-0 items-center"
-          />
-        }
-        side="top"
+      <SessionMachine
+        environmentId={thread.environmentId}
         label={props.environmentLabel}
-      >
-        {environmentIcon}
-      </SharedTooltipTrigger>
+        machine={props.environmentMachine}
+      />
     );
   // A worktree's own icon names its branch too, so icon only keeps it for worktree threads.
   const compactBranch = checkoutThread.worktreePath?.trim() ? (
@@ -1773,6 +1811,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     tokens.filter(
       // Folder rows show the time in their own slot.
       (token) =>
+        token.id !== "environment" &&
         token.id !== "projectIcon" &&
         token.id !== "projectName" &&
         token.id !== "title" &&
@@ -1853,8 +1892,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (variant !== "card") {
     const outline = variant === "outline";
-    const multiline = variant === "folder-multiline" || outline;
-    const inFolder = variant === "folder" || multiline;
+    const multiline =
+      (variant === "folder-multiline" && !bottomFolds) || (outline && !props.iconStatus);
+    const inFolder = inFolderVariant;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -1882,9 +1922,26 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         data-sidebar-section={props.section}
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
+        style={
+          props.sessionTint
+            ? {
+                ...sortableRootProps.style,
+                borderInlineStartColor: `var(--color-${props.sessionTint}-500)`,
+              }
+            : sortableRootProps.style
+        }
         className={cn(
           "list-none",
           !outline && skipOffscreenClassName,
+          inFolder &&
+            "data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary",
+          props.sessionToggle && "relative",
+          props.sessionTint &&
+            !sortable?.isDragging &&
+            cn(
+              "relative isolate border-s-2 before:absolute before:inset-0 before:-z-10",
+              projectIconTintClassName(props.sessionTint),
+            ),
           props.iconStatus &&
             !multiline &&
             !outline &&
@@ -1905,6 +1962,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ),
         )}
       >
+        {props.sessionToggle}
         {outline && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
           // translucent lines add up there. It ends at the row surface.
@@ -1935,6 +1993,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
               aria-current={accessibility.current}
+              aria-pressed={selecting ? isSelected : undefined}
               data-testid={
                 outline
                   ? "sidebar-row-outline"
@@ -1952,7 +2011,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ? "flex h-7 items-center gap-2 rounded-none px-2"
                     : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && "ps-9",
+                outline ? "ps-3" : props.nested ? "ps-12" : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1966,6 +2025,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            {selectionMark}
             {inFolder ? null : (
               <span
                 className={cn(
@@ -1986,10 +2046,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {outline ? projectFavicon : null}
             {draftIndicator}
             {title}
+            {shows("environment") ? compactEnvironment : null}
             {outline ? (
-              // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                 {titleLineItems}
+                {!multiline && shows("agents") ? providerIcon : null}
               </span>
             ) : multiline ? (
               titleLineItems
@@ -2192,6 +2253,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             data-sidebar-parent={props.navigationParent}
             aria-label={accessibility.label}
             aria-current={accessibility.current}
+            aria-pressed={selecting ? isSelected : undefined}
             data-testid="sidebar-row-card"
             aria-busy={isRegeneratingTitle || undefined}
             className={rowSurfaceClassName}
@@ -2220,6 +2282,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleWraps && titleLine === "top" ? "h-10 items-start" : "h-5 items-center",
             )}
           >
+            {selectionMark}
             {/* Clipped, so a crowded line cannot push the status slot and its hover controls out of
                 the card. */}
             <div

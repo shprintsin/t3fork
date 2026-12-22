@@ -63,7 +63,11 @@ import { isModelPickerOpen, subscribeToModelPickerVisibility } from "../modelPic
 import { shortcutModifierStore } from "../shortcutModifierState";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
-import { isSplitViewActive, useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
+import {
+  isSplitViewActive,
+  useSingleWindow,
+  useWorkspaceLayoutStore,
+} from "../workspace/workspaceLayoutStore";
 import {
   isRecentThreadSwitcherOpen,
   subscribeToRecentThreadSwitcherOpen,
@@ -980,9 +984,11 @@ function subscribeToThreadJumpHintInputs(listener: () => void): () => void {
   const unsubscribeRightPanels = useRightPanelStore.subscribe(listener);
   const unsubscribeModelPicker = subscribeToModelPickerVisibility(listener);
   const unsubscribeLayout = useWorkspaceLayoutStore.subscribe(listener);
+  const unsubscribeMode = useSingleWindow.subscribe(listener);
   const unsubscribeSwitcher = subscribeToRecentThreadSwitcherOpen(listener);
   return () => {
     unsubscribeLayout();
+    unsubscribeMode();
     unsubscribeHold();
     unsubscribeModifiers();
     unsubscribeFocus();

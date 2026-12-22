@@ -272,6 +272,7 @@ export function SidebarThreadGroup(props: {
   const [presets, setPresets] = useState<readonly SnoozePreset[]>([]);
   const [destinations, setDestinations] = useState<readonly ThreadGroupDestination[]>([]);
   const { environmentId } = members[0]!;
+  const [creating, setCreating] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // Right click opens the menu at the pointer; the ⋯ button opens it under the button.
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
@@ -310,6 +311,15 @@ export function SidebarThreadGroup(props: {
     setDestinations(props.newThreadDestinations());
     if (!snoozed) setPresets(resolveSnoozePresets(now, props.timestampFormat, environmentId, m));
   };
+  const projectItems = destinations.map(({ projectRef, projectLabel, environmentLabel }) => (
+    <MenuItem
+      key={`${projectRef.environmentId}:${projectRef.projectId}`}
+      onClick={() => props.onNewThread(projectRef)}
+    >
+      {projectLabel}
+      {environmentLabel ? <MenuItemDetail>{environmentLabel}</MenuItemDetail> : null}
+    </MenuItem>
+  ));
   const sharedWake = props.outline.sharedWakeAt;
   const localLastVisitedAtById = useUiStateStore((state) =>
     collapsed ? state.threadLastVisitedAtById : null,
@@ -433,6 +443,7 @@ export function SidebarThreadGroup(props: {
             <span className="sr-only">{gt`Pull requests: ${{ count: pullRequestLabel }}`}</span>
           </span>
         ) : null}
+        <span aria-hidden className="w-5 shrink-0" />
         <span
           className={cn(
             "flex min-w-3 justify-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:opacity-0 not-any-pointer-coarse:group-any-hover/thread-group:opacity-0",
@@ -455,6 +466,45 @@ export function SidebarThreadGroup(props: {
           )}
         </span>
       </button>
+      <Menu
+        open={creating}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCreating(false);
+            return;
+          }
+          const choices = props.newThreadDestinations();
+          if (choices.length === 1) {
+            props.onNewThread(choices[0]!.projectRef);
+            return;
+          }
+          setDestinations(choices);
+          setCreating(true);
+        }}
+      >
+        <span
+          className="absolute top-1 right-7 bottom-0 flex items-center sm:right-8"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <MenuTrigger
+            render={<Button data-sidebar-action-for={id} size="icon-xs" variant="ghost-muted" />}
+          >
+            <SquarePenIcon aria-hidden />
+            <span className="sr-only">
+              <T>New thread in group</T>
+            </span>
+          </MenuTrigger>
+        </span>
+        <MenuPopup align="end">
+          {destinations.length ? (
+            projectItems
+          ) : (
+            <MenuItem disabled>
+              <T>New thread in group</T>
+            </MenuItem>
+          )}
+        </MenuPopup>
+      </Menu>
       <Menu
         open={menuOpen}
         onOpenChange={(open) => {
@@ -503,17 +553,7 @@ export function SidebarThreadGroup(props: {
                 <SquarePenIcon />
                 <T>New thread in group</T>
               </MenuSubTrigger>
-              <MenuSubPopup>
-                {destinations.map(({ projectRef, projectLabel, environmentLabel }) => (
-                  <MenuItem
-                    key={`${projectRef.environmentId}:${projectRef.projectId}`}
-                    onClick={() => props.onNewThread(projectRef)}
-                  >
-                    {projectLabel}
-                    {environmentLabel ? <MenuItemDetail>{environmentLabel}</MenuItemDetail> : null}
-                  </MenuItem>
-                ))}
-              </MenuSubPopup>
+              <MenuSubPopup>{projectItems}</MenuSubPopup>
             </MenuSub>
           ) : (
             <MenuItem

@@ -20,31 +20,32 @@ import {
 import { WorkspaceViewport } from "../workspace/WorkspaceViewport";
 import { useWorkspaceRouteSync } from "../workspace/useWorkspaceRouteSync";
 import { activeTab, focusedPane, listPanes } from "../workspace/workspaceLayout";
-import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
+import { useSingleWindow, useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
 
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   useWorkspaceRouteSync(shownTarget, modalOpen);
+  const single = useSingleWindow((state) => state.enabled);
   const split = useWorkspaceLayoutStore(
     (state) => state.overview || listPanes(activeTab(state).root).length > 1,
   );
   const soloPane = useWorkspaceLayoutStore((state) => focusedPane(activeTab(state)));
   const singleColumn = useMediaQuery("max-sm");
   const soloActionsWidth =
-    split || modalOpen || singleColumn ? undefined : paneActionsWidth(soloPane, true);
+    single || split || modalOpen || singleColumn ? undefined : paneActionsWidth(soloPane, true);
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}
       <WorkspaceFrame>
-        {split ? (
+        {!single && split ? (
           <WorkspacePanes modalOpen={modalOpen} routeShowsThread={shownTarget !== null} />
         ) : (
           <WorkspaceViewport
             className="flex-1"
-            data-workspace-pane={soloPane.id}
+            data-workspace-pane={single ? undefined : soloPane.id}
             style={
               soloActionsWidth
                 ? ({ "--pane-actions-width": soloActionsWidth } as CSSProperties)
@@ -59,7 +60,7 @@ function ChatRouteLayout() {
             ) : (
               <Outlet />
             )}
-            <PaneDropOverlay paneId={soloPane.id} />
+            {single ? null : <PaneDropOverlay paneId={soloPane.id} />}
           </WorkspaceViewport>
         )}
       </WorkspaceFrame>

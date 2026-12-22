@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { HistoryIcon, ListChecksIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -18,6 +18,15 @@ import { textDirection } from "~/textDirection";
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
+  selection: {
+    count: number;
+    canArchive: boolean;
+    canSettle: boolean;
+    onArchive: () => void;
+    onSettle: () => void;
+    onCancel: () => void;
+  } | null;
+  onBeginSelection: () => void;
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
@@ -38,6 +47,8 @@ export interface SidebarThreadHeaderProps {
 }
 
 export function SidebarThreadHeader({
+  selection,
+  onBeginSelection,
   hasProjects,
   projectScope,
   onNewThread,
@@ -64,6 +75,34 @@ export function SidebarThreadHeader({
     ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
     : gt`New thread`;
 
+  if (selection) {
+    return (
+      <div className="flex min-h-8 flex-wrap items-center gap-1">
+        <span aria-live="polite" className="px-1 text-xs tabular-nums text-sidebar-foreground">
+          {selection.count}
+        </span>
+        <Button
+          variant="ghost-muted"
+          size="xs"
+          disabled={!selection.canArchive}
+          onClick={selection.onArchive}
+        >{gt`Archive all`}</Button>
+        <Button
+          variant="ghost-muted"
+          size="xs"
+          disabled={!selection.canSettle}
+          onClick={selection.onSettle}
+        >{gt`Settle all`}</Button>
+        <SidebarHeaderIconButton
+          className="ms-auto"
+          label={gt`Cancel`}
+          onClick={selection.onCancel}
+        >
+          <XIcon />
+        </SidebarHeaderIconButton>
+      </div>
+    );
+  }
   return (
     <div className="isolate flex items-center gap-1">
       <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
@@ -89,6 +128,11 @@ export function SidebarThreadHeader({
           }
           className="min-w-0 flex-1"
         />
+        {!isSearching ? (
+          <SidebarHeaderIconButton label={gt`Select threads`} onClick={onBeginSelection}>
+            <ListChecksIcon />
+          </SidebarHeaderIconButton>
+        ) : null}
         {history.queries.length > 0 ? (
           <Menu>
             <MenuTrigger

@@ -1463,7 +1463,8 @@ export const make = Effect.gen(function* () {
       const window = yield* createWindow(
         route,
         point,
-        at === "otherDisplay" && point !== undefined,
+        point !== undefined &&
+          (at === "otherDisplay" || new URLSearchParams(route.split("?")[1]).has("screenWindow")),
       );
       if (Option.isSome(window)) yield* logWindowInfo("pane window created");
     }),

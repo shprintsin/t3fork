@@ -4,14 +4,13 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
-import { PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
+import { GripHorizontalIcon, PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
   useEffectEvent,
   useRef,
-  useState,
 } from "react";
 import { useMessages, T, useGT } from "gt-react";
 
@@ -366,29 +365,15 @@ function MiniPlayerShell({
   const canvas = useChatCanvas();
   const gestureRef = useRef<PreviewMiniPlayerGesture | null>(null);
   const captureRef = useRef<HTMLElement | null>(null);
-  // Touch toggles the pill after the tap's click so that click cannot land on the newly opened pill.
-  const [pillOpen, setPillOpen] = useState(false);
-  const handleTappedRef = useRef(false);
-  const handleRef = useRef<HTMLDivElement | null>(null);
   // The player's own window: a thread pop-out is another one.
   const view = useOwnerWindow();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- document pointerdown listener closes the open pill on an outside press
-  useEffect(() => {
-    if (!pillOpen) return;
-    const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Node && handleRef.current?.contains(event.target)) return;
-      setPillOpen(false);
-    };
-    view.document.addEventListener("pointerdown", dismiss, true);
-    return () => view.document.removeEventListener("pointerdown", dismiss, true);
-  }, [pillOpen, view]);
   const container = canvas?.container ?? null;
   const sourceKey = previewMiniPlayerSourceKey(miniPlayer.source);
   const heldSourceKey = streamedSourceKey(threadRef, sourceKey);
   const frame = canvas?.previewKey === sourceKey ? canvas.layout.frame : null;
 
   const radius = frame ? cornerRadius(frame) : PREVIEW_MINI_PLAYER_CORNER_RADIUS;
-  const pillInset = Math.max(8, Math.round(radius * 0.55));
+  const browser = miniPlayer.source.kind === "browser";
 
   const close = () => {
     usePreviewMiniPlayerStore.getState().close(threadRef);
@@ -399,7 +384,6 @@ function MiniPlayerShell({
     const gesture = gestureRef.current;
     if (!gesture) return null;
     gestureRef.current = null;
-    handleTappedRef.current = false;
     const handle = captureRef.current;
     captureRef.current = null;
     if (handle?.hasPointerCapture(gesture.pointerId)) {
@@ -481,12 +465,7 @@ function MiniPlayerShell({
 
   const endGesture = (event: ReactPointerEvent<HTMLElement>) => {
     if (gestureRef.current?.pointerId !== event.pointerId) return;
-    const gesture = finishGesture();
-    handleTappedRef.current =
-      event.type === "pointerup" &&
-      gesture?.direction === null &&
-      gesture.pointerType === "touch" &&
-      !gesture.moved;
+    finishGesture();
   };
 
   // Capture can go without a release or cancel: the handle is replaced, or the platform takes it.
@@ -515,86 +494,82 @@ function MiniPlayerShell({
           }}
         >
           <div
-            ref={handleRef}
-            data-pill-open={pillOpen ? "" : undefined}
-            className="group pointer-events-auto absolute z-[49] size-3 touch-none cursor-grab active:cursor-grabbing pointer-coarse:-m-2.5 pointer-coarse:size-8"
-            style={{ right: pillInset, top: pillInset }}
+            className={cn(
+              "pointer-events-auto absolute z-[49] flex h-8 touch-none cursor-grab items-center gap-1 bg-popover px-1 text-popover-foreground active:cursor-grabbing",
+              browser
+                ? "inset-x-0 top-0 rounded-t-lg border-b"
+                : "top-2 right-2 rounded-lg border shadow",
+            )}
             onPointerDown={(event) => beginGesture(event, null)}
             onPointerMove={handlePointerMove}
             onPointerUp={endGesture}
             onPointerCancel={endGesture}
             onLostPointerCapture={handleLostCapture}
-            onClick={() => {
-              if (!handleTappedRef.current) return;
-              handleTappedRef.current = false;
-              setPillOpen((open) => !open);
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              event.stopPropagation();
+              close();
             }}
           >
-            <div
-              role={recording ? "status" : undefined}
-              aria-label={recording ? gt`Recording preview` : undefined}
-              aria-hidden={!recording}
-              className="absolute right-0 top-0 size-2 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-data-pill-open:opacity-0 pointer-coarse:right-2.5 pointer-coarse:top-2.5"
-            >
+            <GripHorizontalIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            {browser ? (
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{label}</span>
+            ) : null}
+            {recording ? (
               <span
-                className={cn(
-                  "block size-2 rounded-full shadow-sm ring-1 ring-background/70",
-                  recording
-                    ? "bg-destructive motion-safe:animate-status-pulse"
-                    : "bg-foreground/25",
-                )}
+                role="status"
+                aria-label={gt`Recording preview`}
+                className="size-2 shrink-0 rounded-full bg-destructive"
               />
-            </div>
-            <div className="pointer-events-none absolute right-0 top-0 flex h-8 cursor-grab items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 opacity-0 shadow-lg/20 backdrop-blur-xl transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-data-pill-open:pointer-events-auto group-data-pill-open:opacity-100 active:cursor-grabbing pointer-coarse:right-2.5 pointer-coarse:top-2.5">
-              {recording ? (
-                <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
-                  <span className="size-2 rounded-full bg-destructive motion-safe:animate-status-pulse" />
-                </span>
-              ) : null}
-              {onOpenInPanel ? (
-                <SharedTooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={gt`Open preview in right panel`}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={onOpenInPanel}
-                    />
-                  }
-                  label={
-                    <>
-                      <T>Open in right panel</T>
-                    </>
-                  }
-                >
-                  <PanelRightIcon />
-                </SharedTooltipTrigger>
-              ) : null}
-              {pillActions}
+            ) : null}
+            {onOpenInPanel ? (
               <SharedTooltipTrigger
                 render={
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={gt`Close floating preview`}
+                    aria-label={gt`Open preview in right panel`}
                     onPointerDown={(event) => event.stopPropagation()}
-                    onClick={close}
+                    onClick={onOpenInPanel}
                   />
                 }
                 label={
                   <>
-                    <T>Close floating preview</T>
+                    <T>Open in right panel</T>
                   </>
                 }
               >
-                <XIcon />
+                <PanelRightIcon />
               </SharedTooltipTrigger>
-            </div>
+            ) : null}
+            {pillActions}
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={gt`Close floating preview`}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={close}
+                />
+              }
+              label={
+                <>
+                  <T>Close floating preview</T>
+                </>
+              }
+            >
+              <XIcon />
+            </SharedTooltipTrigger>
           </div>
 
           <div className="absolute inset-0 z-[47] rounded-[inherit] bg-muted shadow-2xl/35" />
-          {children(frame)}
+          {browser ? (
+            <div className="absolute inset-x-0 top-8 bottom-0 rounded-b-lg">{children(frame)}</div>
+          ) : (
+            children(frame)
+          )}
           <div className="pointer-events-none absolute inset-0 z-[49] rounded-[inherit] ring-1 ring-inset ring-border/80" />
           {RESIZE_HANDLES.map(({ direction, className }) => (
             <div

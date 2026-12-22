@@ -1,3 +1,4 @@
+import type { DragEvent } from "react";
 import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
@@ -61,16 +62,78 @@ export async function movePaneToMainWindow(paneId?: string): Promise<void> {
   removeMovedPane(pane.id);
 }
 
-/** Shows the current screen in a window on another monitor; this window moves on to a neighbour. */
-export async function moveScreenToOtherMonitor(): Promise<void> {
+function leaveScreen(id: string) {
   const store = useWorkspaceLayoutStore.getState();
-  const tab = activeTab(store);
-  if (!(await openScreenWindow(tab.id, focusedPane(tab).target).catch(() => false))) {
+  if (store.activeTabId !== id) return;
+  const index = store.tabs.findIndex((tab) => tab.id === id);
+  const neighbour = store.tabs[index + 1] ?? store.tabs[index - 1];
+  if (neighbour) store.activateTab(neighbour.id);
+}
+
+export async function moveScreenToOtherMonitor(
+  id?: string,
+  at?: { x: number; y: number },
+): Promise<void> {
+  const store = useWorkspaceLayoutStore.getState();
+  const tab = id ? store.tabs.find((item) => item.id === id) : activeTab(store);
+  if (!tab || isPaneWindow) return;
+  if (!(await openScreenWindow(tab.id, focusedPane(tab).target, at).catch(() => false))) {
     const m = await getMessages();
     toastManager.add({ type: "error", title: m(msg("Could not open a new window.")) });
     return;
   }
-  const index = store.tabs.findIndex((candidate) => candidate.id === tab.id);
-  const neighbour = store.tabs[index + 1] ?? store.tabs[index - 1];
-  if (neighbour) useWorkspaceLayoutStore.getState().activateTab(neighbour.id);
+  leaveScreen(tab.id);
+}
+
+const SCREEN_DRAG_TYPE = "application/x-panes-screen";
+let draggingScreen: string | null = null;
+
+export function screenDragHandlers(id: string) {
+  if (isPaneWindow) return {};
+  return {
+    draggable: true,
+    onDragStart(event: DragEvent) {
+      draggingScreen = id;
+      event.dataTransfer.setData(SCREEN_DRAG_TYPE, id);
+      event.dataTransfer.effectAllowed = "move";
+    },
+    onDragEnd(event: DragEvent) {
+      draggingScreen = null;
+      if (event.dataTransfer.dropEffect === "move") {
+        leaveScreen(id);
+      } else if (
+        event.dataTransfer.dropEffect === "none" &&
+        (event.clientX < 0 ||
+          event.clientY < 0 ||
+          event.clientX >= window.innerWidth ||
+          event.clientY >= window.innerHeight)
+      ) {
+        void moveScreenToOtherMonitor(id, { x: event.screenX, y: event.screenY });
+      }
+    },
+  };
+}
+
+export function listenForScreenDrops() {
+  if (isPaneWindow) return;
+  const receive = (event: globalThis.DragEvent) => {
+    const transfer = event.dataTransfer;
+    if (draggingScreen || !transfer?.types.includes(SCREEN_DRAG_TYPE)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    transfer.dropEffect = "move";
+    if (event.type !== "drop") return;
+    const id = transfer.getData(SCREEN_DRAG_TYPE);
+    const store = useWorkspaceLayoutStore.getState();
+    if (!store.tabs.some((tab) => tab.id === id)) return;
+    store.activateTab(id);
+    store.setOverview(false);
+    window.focus();
+  };
+  window.addEventListener("dragover", receive, true);
+  window.addEventListener("drop", receive, true);
+  return () => {
+    window.removeEventListener("dragover", receive, true);
+    window.removeEventListener("drop", receive, true);
+  };
 }

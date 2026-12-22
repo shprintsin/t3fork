@@ -190,6 +190,7 @@ export async function openThreadInNewWindow(
 export async function openScreenWindow(
   screenId: string,
   focusedTarget: ThreadRouteTarget | null,
+  at?: { x: number; y: number },
 ): Promise<boolean> {
   const search = new URLSearchParams({
     [SCREEN_WINDOW_PARAM]: randomUUID(),
@@ -198,10 +199,14 @@ export async function openScreenWindow(
   const route = `${routeFor(focusedTarget)}?${search}`;
   const bridge = window.desktopBridge;
   if (bridge?.openPaneWindow) {
-    await bridge.openPaneWindow(route, "otherDisplay");
+    await bridge.openPaneWindow(route, at ?? "otherDisplay");
     return true;
   }
-  const opened = window.open(route, "_blank", "popup");
+  const opened = window.open(
+    route,
+    "_blank",
+    at ? `popup,left=${Math.round(at.x)},top=${Math.round(at.y)}` : "popup",
+  );
   if (opened === null) return false;
   opened.opener = null;
   return true;

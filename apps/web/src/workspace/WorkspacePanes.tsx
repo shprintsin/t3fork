@@ -12,12 +12,14 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  Activity,
   Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
+  type DragEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
@@ -36,8 +38,14 @@ import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { useQuietThreadShell } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { paneDropAt, setPaneDropHint, usePaneDropHint } from "./paneDrop";
-import { canPopOutPane, movePaneToMainWindow, popOutPane } from "./paneWindowActions";
+import { paneDropZone, setPaneDropHint, usePaneDropHint } from "./paneDrop";
+import {
+  listenForScreenDrops,
+  screenDragHandlers,
+  canPopOutPane,
+  movePaneToMainWindow,
+  popOutPane,
+} from "./paneWindowActions";
 import { EmptyPaneLauncher } from "./EmptyPaneLauncher";
 import { RightPanelDockContext } from "./rightPanelDock";
 import { WorkspaceViewport } from "./WorkspaceViewport";
@@ -183,8 +191,6 @@ export function PaneDropOverlay({ paneId }: { paneId: string }) {
   );
 }
 
-const HEADER_DRAG_DISTANCE = 6;
-
 /** The whole header drags, title included; a press that never moves stays a click. */
 function startsHeaderDrag(target: EventTarget): boolean {
   return (
@@ -198,16 +204,6 @@ function startsHeaderDrag(target: EventTarget): boolean {
 
 function startsHeaderZoom(target: EventTarget): boolean {
   return startsHeaderDrag(target) && (target as Element).closest("button, a") === null;
-}
-
-/** The release that ends a drag must not also click the title it started on. */
-function swallowNextClick() {
-  const swallow = (event: MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  window.addEventListener("click", swallow, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
 }
 
 const PANE_ACTION_WIDTH_REM = 1.625;
@@ -256,15 +252,15 @@ function PaneColorButton({ pane }: { pane: WorkspacePane }) {
   );
 }
 
-/** The header's reserved width; a lone pane has only the window buttons. */
+/** Reserve header space for the same actions that PaneActions renders. */
 export function paneActionsWidth(
   pane: WorkspacePane,
   solo = false,
   minimizable = false,
 ): string | undefined {
   const count =
-    1 +
-    (solo ? 0 : 2) +
+    2 +
+    (solo ? 0 : 1) +
     (pane.target !== null ? 1 : 0) +
     (minimizable ? 1 : 0) +
     (canPopOutPane(pane) ? 1 : 0) +
@@ -280,7 +276,7 @@ export function PaneActions({
 }: {
   pane: WorkspacePane;
   zoomed?: boolean;
-  /** A tab's only pane: it can change windows but has nothing to maximize or close. */
+  /** Closing the only pane closes its screen. */
   solo?: boolean;
   /** Another pane stays on screen to take this one's space. */
   minimizable?: boolean;
@@ -375,45 +371,43 @@ export function PaneActions({
         />
       ) : null}
       {solo ? null : (
-        <>
-          <SharedTooltipTrigger
-            label={zoomShortcut ? `${zoomLabel} (${zoomShortcut})` : zoomLabel}
-            side="bottom"
-            render={
-              <Button
-                variant="ghost-muted"
-                size="icon-xs"
-                aria-label={zoomLabel}
-                data-pane-zoom
-                onClick={toggleZoom}
-              >
-                {zoomed ? <Minimize2Icon /> : <Maximize2Icon />}
-              </Button>
-            }
-          />
-          <SharedTooltipTrigger
-            label={closeShortcut ? `${closeLabel} (${closeShortcut})` : closeLabel}
-            side="bottom"
-            render={
-              <Button
-                variant="ghost-muted"
-                size="icon-xs"
-                aria-label={closeLabel}
-                onClick={() => closePane(pane.id)}
-              >
-                <XIcon />
-              </Button>
-            }
-          />
-        </>
+        <SharedTooltipTrigger
+          label={zoomShortcut ? `${zoomLabel} (${zoomShortcut})` : zoomLabel}
+          side="bottom"
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={zoomLabel}
+              data-pane-zoom
+              onClick={toggleZoom}
+            >
+              {zoomed ? <Minimize2Icon /> : <Maximize2Icon />}
+            </Button>
+          }
+        />
       )}
+      <SharedTooltipTrigger
+        label={closeShortcut ? `${closeLabel} (${closeShortcut})` : closeLabel}
+        side="bottom"
+        render={
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={closeLabel}
+            onClick={() => closePane(pane.id)}
+          >
+            <XIcon />
+          </Button>
+        }
+      />
     </div>
   );
 }
 
 function MinimizedPaneButton({ pane }: { pane: WorkspacePane }) {
   const gt = useGT();
-  const focusPane = useWorkspaceLayoutStore((state) => state.focusPane);
+  const pickWindow = useWorkspaceLayoutStore((state) => state.pickWindow);
   const target = pane.target;
   const shell = useQuietThreadShell(target?.kind === "server" ? target.threadRef : null);
   const title =
@@ -444,7 +438,9 @@ function MinimizedPaneButton({ pane }: { pane: WorkspacePane }) {
           ? gt`Restore ${{ title }}, ${{ status: topStatus.label }}`
           : gt`Restore ${{ title }}`
       }
-      onClick={() => focusPane(pane.id)}
+      draggable
+      onDragStart={(event) => startWindowDrag(event, pane.id)}
+      onClick={() => pickWindow(pane.id)}
       className={cn(
         "flex max-w-64 min-w-0 shrink-0 items-center gap-2 border-r px-3 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
         topStatus?.icon === "done" && "text-foreground",
@@ -487,7 +483,7 @@ function PaneContent({
 }
 
 const SCREEN_GAP_PX = 48;
-const SCREEN_MOTION_MS = 260;
+const SCREEN_MOTION_MS = 120;
 const OVERVIEW_PADDING_PX = 48;
 const WINDOW_DRAG_TYPE = "application/x-t3-workspace-window";
 
@@ -513,38 +509,86 @@ function overviewPlacement(
   return { scale, transform: `translate(${x}px, ${y}px) scale(${scale})` };
 }
 
-/** In the overview a window is a button: click opens it, dragging it onto another trades their slots. */
-function OverviewWindow({ pane, rect }: { pane: WorkspacePane; rect: Omit<PaneRect, "paneId"> }) {
+function startWindowDrag(event: DragEvent, paneId: string) {
+  event.dataTransfer.setData(WINDOW_DRAG_TYPE, paneId);
+  event.dataTransfer.effectAllowed = "move";
+}
+
+function windowDropHandlers(paneId: string) {
+  const zone = (event: DragEvent) =>
+    paneDropZone(event.currentTarget, paneId, { x: event.clientX, y: event.clientY });
+  return {
+    onDragOverCapture(event: DragEvent) {
+      if (!event.dataTransfer.types.includes(WINDOW_DRAG_TYPE)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "move";
+      setPaneDropHint(zone(event));
+    },
+    onDragLeaveCapture(event: DragEvent) {
+      if (
+        event.dataTransfer.types.includes(WINDOW_DRAG_TYPE) &&
+        !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
+      )
+        setPaneDropHint(null);
+    },
+    onDropCapture(event: DragEvent) {
+      const source = event.dataTransfer.getData(WINDOW_DRAG_TYPE);
+      if (!source) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPaneDropHint(null);
+      useWorkspaceLayoutStore.getState().dropPane(source, paneId, zone(event).zone);
+    },
+  };
+}
+
+function OverviewTitle({ pane }: { pane: WorkspacePane }) {
+  const gt = useGT();
+  const target = pane.target;
+  const shell = useQuietThreadShell(target?.kind === "server" ? target.threadRef : null);
+  return (
+    <span className="flex size-full items-center justify-center border-2 border-(--pane-color) bg-muted/40 px-6">
+      <span
+        className="line-clamp-3 break-words font-medium"
+        style={{ fontSize: "calc(0.75rem / var(--overview-scale))" }}
+      >
+        {target === null
+          ? gt`Empty pane`
+          : target.kind === "draft"
+            ? gt`New thread`
+            : (shell?.title ?? gt`Thread`)}
+      </span>
+    </span>
+  );
+}
+
+function OverviewWindow({
+  pane,
+  rect,
+  placeholder,
+}: {
+  placeholder: boolean;
+  pane: WorkspacePane;
+  rect: Omit<PaneRect, "paneId">;
+}) {
   const gt = useGT();
   const pickWindow = useWorkspaceLayoutStore((state) => state.pickWindow);
-  const swapWindows = useWorkspaceLayoutStore((state) => state.swapWindows);
-  const [dropTarget, setDropTarget] = useState(false);
   return (
     <button
       type="button"
       draggable
       aria-label={gt`Open window`}
       data-overview-window
-      data-drop-target={dropTarget || undefined}
-      className="absolute z-[60] cursor-pointer outline-none data-drop-target:bg-primary/15"
+      {...windowDropHandlers(pane.id)}
+      className="absolute z-[60] cursor-pointer outline-none"
       style={{ ...rectStyle(rect), "--pane-color": paneColorValue(pane.color) } as CSSProperties}
       onClick={() => pickWindow(pane.id)}
-      onDragStart={(event) => {
-        event.dataTransfer.setData(WINDOW_DRAG_TYPE, pane.id);
-        event.dataTransfer.effectAllowed = "move";
-      }}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(WINDOW_DRAG_TYPE)) return;
-        event.preventDefault();
-        setDropTarget(true);
-      }}
-      onDragLeave={() => setDropTarget(false)}
-      onDrop={(event) => {
-        setDropTarget(false);
-        const paneId = event.dataTransfer.getData(WINDOW_DRAG_TYPE);
-        if (paneId) swapWindows(paneId, pane.id);
-      }}
-    />
+      onDragStart={(event) => startWindowDrag(event, pane.id)}
+    >
+      {placeholder ? <OverviewTitle pane={pane} /> : null}
+      <PaneDropOverlay paneId={pane.id} />
+    </button>
   );
 }
 
@@ -553,6 +597,8 @@ function WorkspaceScreen({
   tab,
   index,
   offset,
+  cached,
+  thumbnail,
   active,
   overview,
   singleColumn,
@@ -565,6 +611,8 @@ function WorkspaceScreen({
   index: number;
   /** Screens from the active one; the strip lays them out a screen and a gap apart. */
   offset: number;
+  cached: boolean;
+  thumbnail: string | undefined;
   active: boolean;
   overview: boolean;
   singleColumn: boolean;
@@ -577,10 +625,11 @@ function WorkspaceScreen({
   const gt = useGT();
   const container = useRef<HTMLDivElement>(null);
   const focusPane = useWorkspaceLayoutStore((state) => state.focusPane);
-  const dropPane = useWorkspaceLayoutStore((state) => state.dropPane);
   const toggleZoom = useWorkspaceLayoutStore((state) => state.toggleZoom);
   const [draggingPaneId, setDraggingPaneId] = useState<string | null>(null);
   const hintsVisible = usePaneJumpHintsVisible(useAtomValue(primaryServerKeybindingsAtom));
+  const closeTab = useWorkspaceLayoutStore((state) => state.closeTab);
+  const screenTitle = gt`Screen ${{ number: index + 1 }}`;
   const interactive = active && !overview;
   const panes = listPanes(tab.root);
   const shown = visibleRoot(tab);
@@ -592,51 +641,6 @@ function WorkspaceScreen({
   const showNumbers = interactive && hintsVisible && shownPanes.length > 1;
   const full = { x: 0, y: 0, width: 1, height: 1 };
 
-  /**
-   * A pane's header drags it like a window: drop it beside another pane's edge, or on it to swap.
-   * Dropped outside the app, it opens in its own window there, such as on another monitor.
-   */
-  const onHeaderPointerDown = (paneId: string, event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || shownPanes.length < 2 || !startsHeaderDrag(event.target)) return;
-    const origin = { x: event.clientX, y: event.clientY };
-    let dragging = false;
-    const onMove = (move: PointerEvent) => {
-      const point = { x: move.clientX, y: move.clientY };
-      if (!dragging) {
-        if (Math.hypot(point.x - origin.x, point.y - origin.y) < HEADER_DRAG_DISTANCE) return;
-        dragging = true;
-        setDraggingPaneId(paneId);
-      }
-      move.preventDefault();
-      setPaneDropHint(paneDropAt(point, paneId));
-    };
-    const finish = (end: PointerEvent) => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", finish);
-      if (!dragging) return;
-      swallowNextClick();
-      const outside =
-        end.clientX < 0 ||
-        end.clientY < 0 ||
-        end.clientX >= window.innerWidth ||
-        end.clientY >= window.innerHeight;
-      const drop =
-        end.type === "pointerup" && !outside
-          ? paneDropAt({ x: end.clientX, y: end.clientY }, paneId)
-          : null;
-      setPaneDropHint(null);
-      setDraggingPaneId(null);
-      if (drop) dropPane(paneId, drop.paneId, drop.zone);
-      if (end.type === "pointerup" && outside) {
-        void popOutPane(paneId, { x: end.screenX, y: end.screenY });
-      }
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", finish);
-  };
-
   return (
     <div
       data-workspace-screen={tab.id}
@@ -646,7 +650,7 @@ function WorkspaceScreen({
       {overview ? (
         <div
           className={cn(
-            "absolute bottom-full left-0 font-medium whitespace-nowrap",
+            "absolute bottom-full left-0 flex w-full items-center select-none font-medium whitespace-nowrap",
             active ? "text-primary" : "text-muted-foreground",
           )}
           style={{
@@ -654,7 +658,21 @@ function WorkspaceScreen({
             paddingBottom: "calc(0.375rem / var(--overview-scale))",
           }}
         >
-          {gt`Screen ${{ number: index + 1 }}`}
+          <span
+            {...screenDragHandlers(tab.id)}
+            className="min-w-0 flex-1 cursor-grab truncate active:cursor-grabbing"
+          >
+            {screenTitle}
+          </span>
+          <button
+            type="button"
+            aria-label={gt`Close ${{ title: screenTitle }}`}
+            style={{ width: "1.5em", height: "1.5em" }}
+            className="flex cursor-pointer items-center justify-center rounded hover:bg-accent hover:text-foreground"
+            onClick={() => closeTab(tab.id)}
+          >
+            <XIcon size="1em" />
+          </button>
         </div>
       ) : null}
       <div
@@ -664,6 +682,14 @@ function WorkspaceScreen({
           draggingPaneId !== null && "cursor-grabbing select-none",
         )}
       >
+        {!active && thumbnail ? (
+          <img
+            alt=""
+            draggable={false}
+            className="pointer-events-none absolute inset-0 size-full"
+            src={thumbnail}
+          />
+        ) : null}
         {/* A stable order, so moving a pane restyles it instead of moving its node and losing scroll. */}
         {panes
           .toSorted((a, b) => a.id.localeCompare(b.id))
@@ -677,73 +703,105 @@ function WorkspaceScreen({
             const minimizable = shownPanes.length > 1 && shownIndex !== -1;
             return (
               <Fragment key={pane.id}>
-                <WorkspaceViewport
-                  splitPane
-                  data-workspace-pane={pane.id}
-                  data-focused={(showFocus && focused) || undefined}
-                  className={cn(
-                    "group/pane absolute",
-                    // Keeps this pane's fixed titlebar controls under the focused pane's sheets.
-                    !foreground && "isolate",
-                    hidden && "invisible",
-                    // Every window frames itself in its color; the focused one more strongly.
-                    showFocus &&
-                      "after:pointer-events-none after:absolute after:inset-0 after:z-[45] after:ring-1 after:ring-(--pane-color)/45 after:ring-inset after:content-['']",
-                    showFocus && focused && "after:ring-2 after:ring-(--pane-color)",
-                    draggingPaneId === pane.id && "opacity-50",
-                  )}
-                  style={
-                    {
-                      ...rectStyle(rect),
-                      "--pane-color": paneColorValue(pane.color),
-                      "--pane-actions-width":
-                        interactive && !singleColumn
-                          ? paneActionsWidth(pane, false, minimizable)
-                          : undefined,
-                    } as CSSProperties
-                  }
-                  inert={hidden || !interactive}
-                  // Pointer only: a remounting pane refocuses its own composer, which is not a choice.
-                  onPointerDownCapture={interactive ? () => focusPane(pane.id) : undefined}
-                  onPointerDown={
-                    interactive ? (event) => onHeaderPointerDown(pane.id, event) : undefined
-                  }
-                  onDoubleClick={(event) => {
-                    if (interactive && !singleColumn && startsHeaderZoom(event.target)) {
-                      toggleZoom();
-                    }
-                  }}
-                >
-                  {interactive && !singleColumn ? (
-                    <PaneActions
-                      pane={pane}
-                      zoomed={zoomed === pane.id}
-                      minimizable={minimizable}
-                    />
-                  ) : null}
-                  {showNumbers && !hidden && shownIndex < 9 ? (
-                    <span className="pointer-events-none absolute top-1.5 left-1.5 z-50 bg-primary px-1 text-2xs leading-4 font-medium text-primary-foreground tabular-nums">
-                      {shownIndex + 1}
-                    </span>
-                  ) : null}
-                  <RightPanelDockContext
-                    value={{
-                      paneId: pane.id,
-                      focused: foreground,
-                      slot: active && !singleColumn ? dockSlot : null,
-                      row: dockRow,
-                    }}
-                  >
-                    <PaneContent
-                      pane={pane}
-                      focused={foreground}
-                      modalOpen={modalOpen}
-                      routeShowsThread={routeShowsThread}
-                    />
-                  </RightPanelDockContext>
-                  {interactive ? <PaneDropOverlay paneId={pane.id} /> : null}
-                </WorkspaceViewport>
-                {overview && !hidden ? <OverviewWindow pane={pane} rect={rect} /> : null}
+                {active || cached ? (
+                  <Activity mode={active && !hidden ? "visible" : "hidden"}>
+                    <WorkspaceViewport
+                      splitPane
+                      data-workspace-pane={pane.id}
+                      data-focused={(showFocus && focused) || undefined}
+                      className={cn(
+                        "group/pane absolute",
+                        // Keeps this pane's fixed titlebar controls under the focused pane's sheets.
+                        !foreground && "isolate",
+                        // Every window frames itself in its color; the focused one more strongly.
+                        showFocus &&
+                          "after:pointer-events-none after:absolute after:inset-0 after:z-[45] after:ring-1 after:ring-(--pane-color)/45 after:ring-inset after:content-['']",
+                        showFocus && focused && "after:ring-2 after:ring-(--pane-color)",
+                        draggingPaneId === pane.id && "opacity-50",
+                      )}
+                      style={
+                        {
+                          ...rectStyle(rect),
+                          "--pane-color": paneColorValue(pane.color),
+                          "--pane-actions-width":
+                            interactive && !singleColumn
+                              ? paneActionsWidth(pane, false, minimizable)
+                              : undefined,
+                        } as CSSProperties
+                      }
+                      inert={hidden || !interactive}
+                      // Pointer only: a remounting pane refocuses its own composer, which is not a choice.
+                      onPointerDownCapture={interactive ? () => focusPane(pane.id) : undefined}
+                      {...(interactive ? windowDropHandlers(pane.id) : {})}
+                      onPointerDown={(event) => {
+                        if (!interactive || !(event.target instanceof Element)) return;
+                        const header = event.target.closest<HTMLElement>("[data-chat-header]");
+                        if (header) header.draggable = startsHeaderDrag(event.target);
+                      }}
+                      onDragStart={(event) => {
+                        if (
+                          !interactive ||
+                          !(event.target instanceof HTMLElement) ||
+                          !event.target.matches("[data-chat-header]")
+                        )
+                          return;
+                        startWindowDrag(event, pane.id);
+                        setDraggingPaneId(pane.id);
+                      }}
+                      onDragEnd={(event) => {
+                        if (draggingPaneId !== pane.id) return;
+                        setDraggingPaneId(null);
+                        setPaneDropHint(null);
+                        if (
+                          event.dataTransfer.dropEffect === "none" &&
+                          (event.clientX < 0 ||
+                            event.clientY < 0 ||
+                            event.clientX >= window.innerWidth ||
+                            event.clientY >= window.innerHeight)
+                        ) {
+                          void popOutPane(pane.id, { x: event.screenX, y: event.screenY });
+                        }
+                      }}
+                      onDoubleClick={(event) => {
+                        if (interactive && !singleColumn && startsHeaderZoom(event.target)) {
+                          toggleZoom();
+                        }
+                      }}
+                    >
+                      {interactive && !singleColumn ? (
+                        <PaneActions
+                          pane={pane}
+                          zoomed={zoomed === pane.id}
+                          minimizable={minimizable}
+                        />
+                      ) : null}
+                      {showNumbers && !hidden && shownIndex < 9 ? (
+                        <span className="pointer-events-none absolute top-1.5 left-1.5 z-50 bg-primary px-1 text-2xs leading-4 font-medium text-primary-foreground tabular-nums">
+                          {shownIndex + 1}
+                        </span>
+                      ) : null}
+                      <RightPanelDockContext
+                        value={{
+                          paneId: pane.id,
+                          focused: foreground,
+                          slot: active && !singleColumn ? dockSlot : null,
+                          row: dockRow,
+                        }}
+                      >
+                        <PaneContent
+                          pane={pane}
+                          focused={foreground}
+                          modalOpen={modalOpen}
+                          routeShowsThread={routeShowsThread}
+                        />
+                      </RightPanelDockContext>
+                      {interactive ? <PaneDropOverlay paneId={pane.id} /> : null}
+                    </WorkspaceViewport>
+                  </Activity>
+                ) : null}
+                {overview && !hidden ? (
+                  <OverviewWindow pane={pane} rect={rect} placeholder={!active && !thumbnail} />
+                ) : null}
               </Fragment>
             );
           })}
@@ -755,11 +813,45 @@ function WorkspaceScreen({
   );
 }
 
-/**
- * The screens in a row: the active one fills the stage and a swipe slides the next one in. The
- * overview shrinks the whole row so every window shows at once. Screens off the stage stay
- * unmounted, since every window renders a live thread.
- */
+// Capture once after a layout settles. Previews stay in this renderer and expire when their layout changes.
+function useScreenThumbnails(
+  stage: React.RefObject<HTMLDivElement | null>,
+  tab: WorkspaceTab,
+  enabled: boolean,
+) {
+  const [images, setImages] = useState(new Map<string, string>());
+  const key = JSON.stringify(tab);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- request a scaled compositor frame only for the visible workspace
+  useEffect(() => {
+    const capture = window.desktopBridge?.captureScreenThumbnail;
+    if (!enabled || !capture) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const rect = stage.current?.getBoundingClientRect();
+      if (!rect || document.hidden || document.querySelector('[aria-modal="true"],[role="menu"]'))
+        return;
+      const { x, y, width, height } = rect;
+      void capture({ x, y, width, height })
+        .then((image) => {
+          if (cancelled || !image) return;
+          setImages((previous) => {
+            const next = new Map(previous);
+            next.delete(key);
+            next.set(key, image);
+            if (next.size > 12) next.delete(next.keys().next().value!);
+            return next;
+          });
+        })
+        .catch(() => undefined);
+    }, 650);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [enabled, key, stage]);
+  return images;
+}
+
 export function WorkspacePanes({
   modalOpen,
   routeShowsThread,
@@ -784,21 +876,15 @@ export function WorkspacePanes({
   const showOverview = overview && !singleColumn && !modalOpen && box.width > 0;
   const placement = showOverview ? overviewPlacement(box, tabs.length, activeIndex) : null;
 
-  // The screen being left, and every screen after the overview closes, stay mounted while they move.
-  const [motion, setMotion] = useState({
-    activeTabId,
-    overview: showOverview,
-    trailTabId: null as string | null,
-    keepAll: false,
-  });
-  if (motion.activeTabId !== activeTabId || motion.overview !== showOverview) {
-    setMotion({
-      activeTabId,
-      overview: showOverview,
-      trailTabId: motion.activeTabId !== activeTabId ? motion.activeTabId : motion.trailTabId,
-      keepAll: motion.overview && !showOverview,
-    });
-  }
+  const thumbnails = useScreenThumbnails(
+    stage,
+    tabs[activeIndex]!,
+    !overview && !singleColumn && !modalOpen,
+  );
+  const [recent, setRecent] = useState({ current: activeTabId, previous: null as string | null });
+  if (recent.current !== activeTabId) setRecent({ current: activeTabId, previous: recent.current });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- accepts native screen drags from another workspace window
+  useEffect(listenForScreenDrops, []);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the stage, which sizes the overview
   useEffect(() => {
@@ -828,22 +914,11 @@ export function WorkspacePanes({
   }, [showOverview, setOverview]);
 
   const previous = useRef({ index: activeIndex, overview: showOverview });
-  const running = useRef<Animation | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- slides the strip between screens and zooms it into and out of the overview
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { index: activeIndex, overview: showOverview };
     const element = strip.current;
-    // Unmounts the screens left behind once the latest move has finished.
-    const settle = (animation: Animation | null) => {
-      if (running.current !== animation) return;
-      running.current = null;
-      setMotion((current) =>
-        current.trailTabId === null && !current.keepAll
-          ? current
-          : { ...current, trailTabId: null, keepAll: false },
-      );
-    };
     const zoomedOut = overviewPlacement(box, tabs.length, activeIndex).transform;
     const frames =
       !element || box.width === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -852,30 +927,24 @@ export function WorkspacePanes({
           ? showOverview
             ? ["none", zoomedOut]
             : [zoomedOut, "none"]
-          : !showOverview && before.index !== activeIndex
+          : !showOverview && Math.abs(before.index - activeIndex) === 1
             ? [
                 `translateX(${(activeIndex - before.index) * (box.width + SCREEN_GAP_PX)}px)`,
                 "none",
               ]
             : null;
-    if (!element || frames === null) {
-      running.current = null;
-      settle(null);
-      return;
-    }
+    if (!element || frames === null) return;
     const animation = element.animate(
       frames.map((transform) => ({ transform })),
       { duration: SCREEN_MOTION_MS, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
     );
-    running.current = animation;
-    animation.finished.then(
-      () => settle(animation),
-      () => settle(animation),
-    );
+    return () => animation.cancel();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the stage size and screen count are read at the moment of the change
   }, [activeIndex, showOverview]);
 
-  const minimized = minimizedPanes(tabs[activeIndex]!);
+  const minimized = showOverview
+    ? tabs.flatMap(minimizedPanes)
+    : minimizedPanes(tabs[activeIndex]!);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div ref={setDockRow} className="relative flex min-h-0 min-w-0 flex-1">
@@ -913,16 +982,17 @@ export function WorkspacePanes({
             }
           >
             {tabs.map((tab, index) =>
-              showOverview ||
-              motion.keepAll ||
-              tab.id === activeTabId ||
-              tab.id === motion.trailTabId ? (
+              showOverview || tab.id === activeTabId || tab.id === recent.previous ? (
                 <WorkspaceScreen
                   key={tab.id}
                   tab={tab}
                   index={index}
                   offset={index - activeIndex}
                   active={tab.id === activeTabId}
+                  cached={tab.id === recent.previous}
+                  thumbnail={
+                    tab.id === activeTabId ? undefined : thumbnails.get(JSON.stringify(tab))
+                  }
                   overview={showOverview}
                   singleColumn={singleColumn}
                   modalOpen={modalOpen}
@@ -944,7 +1014,7 @@ export function WorkspacePanes({
           data-right-panel-dock
         />
       </div>
-      {minimized.length > 0 && !showOverview ? <MinimizedPaneStrip panes={minimized} /> : null}
+      {minimized.length > 0 ? <MinimizedPaneStrip panes={minimized} /> : null}
     </div>
   );
 }

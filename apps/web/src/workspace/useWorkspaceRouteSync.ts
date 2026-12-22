@@ -8,7 +8,7 @@ import {
   type ThreadRouteTarget,
 } from "../threadRoutes";
 import { activeTab, focusedPane, listPanes, targetKey } from "./workspaceLayout";
-import { useWorkspaceLayoutStore } from "./workspaceLayoutStore";
+import { useSingleWindow, useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 
 function navigateToTarget(router: AnyRouter, target: ThreadRouteTarget | null) {
   if (target === null) {
@@ -35,6 +35,8 @@ function navigateToTarget(router: AnyRouter, target: ThreadRouteTarget | null) {
  */
 export function useWorkspaceRouteSync(shownTarget: ThreadRouteTarget | null, modalOpen: boolean) {
   const router = useRouter();
+  const single = useSingleWindow((state) => state.enabled);
+  const restoreFocus = useRef(single);
   const syncRoute = useWorkspaceLayoutStore((state) => state.syncRoute);
   const focusedTarget = useWorkspaceLayoutStore((state) => focusedPane(activeTab(state)).target);
   const splitTab = useWorkspaceLayoutStore((state) => listPanes(activeTab(state).root).length > 1);
@@ -48,9 +50,19 @@ export function useWorkspaceRouteSync(shownTarget: ThreadRouteTarget | null, mod
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- copies router navigations into the pane layout store
   useEffect(() => {
     if (modalOpen) return;
+    if (single) {
+      restoreFocus.current = true;
+      return;
+    }
+    if (restoreFocus.current) {
+      restoreFocus.current = false;
+      const saved = focusedPane(activeTab(useWorkspaceLayoutStore.getState())).target;
+      if (targetKey(saved) !== routeKey) navigateToTarget(router, saved);
+      return;
+    }
     syncRoute(routeKey, shownTarget);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- shownTarget is identified by routeKey
-  }, [modalOpen, routeKey, syncRoute]);
+  }, [modalOpen, routeKey, router, single, syncRoute]);
 
   const lastFocus = useRef(`${focusedId}:${focusedKey}`);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the router to a pane that gained focus outside a navigation
@@ -59,10 +71,10 @@ export function useWorkspaceRouteSync(shownTarget: ThreadRouteTarget | null, mod
     if (lastFocus.current === focus) return;
     lastFocus.current = focus;
     // Projects keep one empty draft, so an empty split pane waits for a sidebar pick instead.
-    if (modalOpen || (focusedTarget === null && splitTab)) return;
+    if (single || modalOpen || (focusedTarget === null && splitTab)) return;
     const current = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
     if (targetKey(current) === focusedKey) return;
     navigateToTarget(router, focusedTarget);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- focusedTarget is identified by focusedKey
-  }, [focusedId, focusedKey, modalOpen, router, splitTab]);
+  }, [focusedId, focusedKey, modalOpen, router, single, splitTab]);
 }

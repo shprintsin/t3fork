@@ -16,7 +16,7 @@ import {
   closeTab,
   closePane as removePane,
   createLayout,
-  dropPane,
+  dropWindow,
   dropThread,
   emptyPaneAt,
   focusPane,
@@ -31,7 +31,6 @@ import {
   splitPane,
   stepTab,
   swapPanes,
-  swapWindows,
   togglePanePin,
   toggleZoom,
   unshareSplit,
@@ -83,7 +82,6 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   setOverview: (open: boolean) => void;
   /** Opens the window's screen and focuses it; closes the overview. */
   pickWindow: (paneId: string) => void;
-  swapWindows: (paneId: string, otherId: string) => void;
 }
 
 const isThreadRef = Schema.is(ScopedThreadRef);
@@ -206,13 +204,7 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
           updateActiveTab(state, (tab) => swapPanes(tab, paneId, otherId), randomUUID),
         ),
       dropPane: (paneId, targetId, zone) =>
-        set((state) =>
-          updateActiveTab(
-            state,
-            (tab) => dropPane(tab, paneId, targetId, zone, randomUUID),
-            randomUUID,
-          ),
-        ),
+        set((state) => dropWindow(state, paneId, targetId, zone, randomUUID)),
       dropThread: (target, targetId, zone) =>
         set((state) =>
           updateActiveTab(
@@ -243,7 +235,6 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       overview: false,
       setOverview: (overview) => set({ overview }),
       pickWindow: (paneId) => set((state) => ({ ...focusWindow(state, paneId), overview: false })),
-      swapWindows: (paneId, otherId) => set((state) => swapWindows(state, paneId, otherId)),
     }),
     {
       name: LAYOUT_STORAGE_KEY,
@@ -256,9 +247,10 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
         isLayout(persisted)
           ? {
               ...current,
-              tabs: startupHydration
-                ? persisted.tabs.map((tab) => compactScreen(tab))
-                : persisted.tabs,
+              tabs:
+                startupHydration && !isScreenWindow
+                  ? persisted.tabs.map((tab) => compactScreen(tab))
+                  : persisted.tabs,
               // Another window may have closed the screen this one showed.
               activeTabId:
                 [persisted.activeTabId, current.activeTabId].find((id) =>
@@ -272,6 +264,25 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
 
 startupHydration = false;
 
+// Screens are shared between monitors. The viewing mode belongs to this window alone.
+export const useSingleWindow = create<{ enabled: boolean; toggle: () => void }>()(
+  persist(
+    (set) => ({
+      enabled: false,
+      toggle: () => {
+        if (useWorkspaceLayoutStore.getState().overview)
+          useWorkspaceLayoutStore.getState().setOverview(false);
+        set((state) => ({ enabled: !state.enabled }));
+      },
+    }),
+    {
+      name: workspaceLayoutStorageKey(isScreenWindow ? "panes:screen:single" : "panes:single"),
+      storage: createJSONStorage(() => window.sessionStorage),
+      partialize: ({ enabled }) => ({ enabled }),
+    },
+  ),
+);
+
 if (typeof window !== "undefined" && sharesWorkspaceLayout) {
   window.addEventListener("storage", (event) => {
     if (event.key !== LAYOUT_STORAGE_KEY || event.storageArea !== window.localStorage) return;
@@ -281,5 +292,8 @@ if (typeof window !== "undefined" && sharesWorkspaceLayout) {
 
 /** Whether the active tab shows more than one pane, so the number keys pick panes. */
 export function isSplitViewActive(): boolean {
-  return visibleRoot(activeTab(useWorkspaceLayoutStore.getState())).kind === "split";
+  return (
+    !useSingleWindow.getState().enabled &&
+    visibleRoot(activeTab(useWorkspaceLayoutStore.getState())).kind === "split"
+  );
 }

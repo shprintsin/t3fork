@@ -157,6 +157,37 @@ export function focusWindow(layout: WorkspaceLayout, paneId: string): WorkspaceL
   return updateTab(activateTab(layout, tab.id), tab.id, (current) => focusPane(current, paneId));
 }
 
+export function dropWindow(
+  layout: WorkspaceLayout,
+  paneId: string,
+  targetId: string,
+  zone: PaneDropZone,
+  newId: () => string,
+): WorkspaceLayout {
+  const from = layout.tabs.find((tab) => findPane(tab.root, paneId));
+  const to = layout.tabs.find((tab) => findPane(tab.root, targetId));
+  if (!from || !to || paneId === targetId) return layout;
+  if (from === to)
+    return updateTab(layout, to.id, (tab) => dropPane(tab, paneId, targetId, zone, newId));
+  if (zone === "center") return swapWindows(layout, paneId, targetId);
+  if (listPanes(to.root).length >= MAX_PANES_PER_TAB) return layout;
+  const pane = findPane(from.root, paneId)!;
+  const root = placeBeside(to.root, targetId, pane, zone, newId);
+  if (!root) return layout;
+  const source = closePane(from, paneId) ?? { ...createTab(newId), id: from.id };
+  const destination = withLayout(inheritPin(to, from, paneId), root, paneId);
+  return {
+    ...layout,
+    tabs: layout.tabs.map((tab) => (tab === from ? source : tab === to ? destination : tab)),
+  };
+}
+
+function inheritPin(to: WorkspaceTab, from: WorkspaceTab, id: string) {
+  return from.pinnedPaneIds?.includes(id)
+    ? { ...to, pinnedPaneIds: [...(to.pinnedPaneIds ?? []), id] }
+    : to;
+}
+
 /** Trades the slots of two windows, on one screen or across two; each screen keeps a focus. */
 export function swapWindows(
   layout: WorkspaceLayout,
@@ -174,7 +205,11 @@ export function swapWindows(
   const other = findPane(to.root, otherId)!;
   const place = (tab: WorkspaceTab, out: WorkspacePane, into: WorkspacePane): WorkspaceTab => {
     const root = mapNode(tab.root, (node) => (node === out ? into : node)) ?? tab.root;
-    return withLayout(tab, root, tab.focusedPaneId === out.id ? into.id : tab.focusedPaneId);
+    return withLayout(
+      inheritPin(tab, tab === from ? to : from, into.id),
+      root,
+      tab.focusedPaneId === out.id ? into.id : tab.focusedPaneId,
+    );
   };
   return {
     ...layout,

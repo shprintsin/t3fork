@@ -43,6 +43,14 @@ export function paneDropAt(
     );
   const paneId = pane?.dataset.workspacePane;
   if (!pane || !paneId || paneId === draggedPaneId) return null;
+  return paneDropZone(pane, paneId, point);
+}
+
+export function paneDropZone(
+  pane: Element,
+  paneId: string,
+  point: { x: number; y: number },
+): PaneDropHint {
   const rect = pane.getBoundingClientRect();
   const x = (point.x - rect.left) / rect.width;
   const y = (point.y - rect.top) / rect.height;

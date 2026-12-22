@@ -353,7 +353,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   };
 
   const canOpenInEditor = onOpen !== undefined;
-  const canOpenInBrowser = onOpenInBrowser !== undefined;
+  const canOpenInBrowser = onOpenInBrowser !== undefined || onOpenInSystemBrowser !== undefined;
   const canOpenInPanel = threadRef !== undefined && Boolean(panelPath);
   const hasPrimaryAction = hasMarkdownFilePrimaryAction({
     canOpenInEditor,
@@ -372,6 +372,10 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     event.stopPropagation();
     if (onOpen && shouldOpenMarkdownFileLinkInEditor(event)) {
       handleOpenInEditor();
+      return;
+    }
+    if (onOpenInSystemBrowser) {
+      handleOpenInBrowser(onOpenInSystemBrowser);
       return;
     }
     if (useBrowserPrimaryAction) {
