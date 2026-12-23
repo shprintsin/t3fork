@@ -1,3 +1,7 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as NodeURL from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { beforeEach, vi } from "vite-plus/test";
@@ -23,6 +27,22 @@ describe("ElectronShell", () => {
     openExternalMock.mockReset();
     writeTextMock.mockReset();
   });
+
+  it.effect("opens local reports as file URLs only through the document action", () =>
+    Effect.gen(function* () {
+      openExternalMock.mockResolvedValue(undefined);
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const report = path.join(dir, "report #1.html");
+      const other = report + ".exe";
+      yield* fs.writeFileString(report, "");
+      yield* fs.writeFileString(other, "");
+      assert.equal(yield* ElectronShell.openBrowserFile(other), false);
+      assert.equal(yield* ElectronShell.openBrowserFile(report), true);
+      assert.deepEqual(openExternalMock.mock.calls, [[NodeURL.pathToFileURL(report).href]]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it.effect("opens remote SSH editor URLs", () =>
     Effect.gen(function* () {

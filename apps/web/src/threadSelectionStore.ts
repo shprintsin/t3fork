@@ -6,6 +6,8 @@ export interface ThreadSelectionState {
 }
 
 interface ThreadSelectionStore extends ThreadSelectionState {
+  selecting: boolean;
+  beginSelection: () => void;
   /** The open thread looks selected, so a new selection starts from it. */
   toggleThread: (threadKey: string, openThreadKey?: string | null) => void;
   /** Requires ordered scoped thread keys from the same project. */
@@ -30,6 +32,9 @@ export function getThreadKeysToDeselectAfterDelete(
 }
 
 export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) => ({
+  selecting: false,
+  beginSelection: () =>
+    set({ selecting: true, selectedThreadKeys: EMPTY_SET, anchorThreadKey: null }),
   selectedThreadKeys: EMPTY_SET,
   anchorThreadKey: null,
 
@@ -44,9 +49,10 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
       } else {
         next.add(threadKey);
       }
+      const keptAnchor = state.anchorThreadKey === threadKey ? null : state.anchorThreadKey;
       return {
         selectedThreadKeys: next,
-        anchorThreadKey: next.has(threadKey) ? threadKey : state.anchorThreadKey,
+        anchorThreadKey: next.has(threadKey) ? threadKey : keptAnchor,
       };
     });
   },
@@ -83,8 +89,9 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
 
   clearSelection: () => {
     const state = get();
-    if (state.selectedThreadKeys.size === 0 && state.anchorThreadKey === null) return;
-    set({ selectedThreadKeys: EMPTY_SET, anchorThreadKey: null });
+    if (!state.selecting && state.selectedThreadKeys.size === 0 && state.anchorThreadKey === null)
+      return;
+    set({ selecting: false, selectedThreadKeys: EMPTY_SET, anchorThreadKey: null });
   },
 
   removeFromSelection: (threadKeys) => {

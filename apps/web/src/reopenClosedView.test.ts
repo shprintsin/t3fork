@@ -73,7 +73,13 @@ describe("reopenClosedView", () => {
       ).toEqual([]);
       const entries = useClosedViewStore.getState().entries;
       expect(entries).toEqual([
-        { id: expect.any(String), kind: "panel-tab", threadRef, surface: expected },
+        {
+          id: expect.any(String),
+          closedAt: expect.any(Number),
+          kind: "panel-tab",
+          threadRef,
+          surface: expected,
+        },
       ]);
       const openPreview = vi.fn();
       const reopened = await reopenClosedView(entries[0]!, {

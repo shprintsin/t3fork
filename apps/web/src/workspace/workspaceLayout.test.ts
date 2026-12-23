@@ -3,12 +3,15 @@ import { type EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ThreadRouteTarget } from "../threadRoutes";
+import { deleteWorkspace, switchedTo, useSavedWorkspaces, withWorkspace } from "./savedWorkspaces";
 import {
   activeTab,
   addTab,
   adjacentPane,
   adoptThread,
   applyRouteTarget,
+  closedPane,
+  closedScreen,
   closePane,
   closeTab,
   createLayout,
@@ -25,15 +28,18 @@ import {
   minimizePane,
   openWindow,
   paneRects,
+  reopenClosed,
   resizeFocusedPane,
   resizeSplit,
   splitPane,
   swapPanes,
   swapWindows,
+  dropWindow,
   isPanePinned,
   togglePanePin,
   toggleZoom,
   unshareSplit,
+  updateActiveTab,
   visibleRoot,
   WINDOWS_PER_SCREEN,
   zoomedPane,
@@ -291,6 +297,20 @@ describe("windows", () => {
     const [a] = paneIds(first);
     const [b] = paneIds(second);
     let layout: WorkspaceLayout = { tabs: [first, second], activeTabId: first.id };
+    const moved = dropWindow(layout, a!, b!, "left", newId);
+    expect(moved.tabs[0]!.id).toBe(first.id);
+    expect(listPanes(moved.tabs[0]!.root)[0]!.target).toBeNull();
+    expect(paneIds(moved.tabs[1]!)).toEqual([a, b]);
+    const minimized = minimizePane(moved.tabs[1]!, a!);
+    const restored = dropWindow(
+      { ...moved, tabs: [moved.tabs[0]!, minimized] },
+      a!,
+      moved.tabs[0]!.focusedPaneId,
+      "center",
+      newId,
+    );
+    expect(paneIds(restored.tabs[0]!)).toEqual([a]);
+    expect(minimizedPanes(restored.tabs[1]!)).toEqual([]);
     layout = swapWindows(layout, a!, b!);
     expect(paneIds(layout.tabs[0]!)[0]).toBe(b);
     expect(layout.tabs[0]!.focusedPaneId).toBe(b);
@@ -397,5 +417,139 @@ describe("pinned panes", () => {
     expect(isPanePinned(togglePanePin(tab, b), b)).toBe(false);
     tab = closePane(tab, b)!;
     expect(tab.pinnedPaneIds).toBeUndefined();
+  });
+});
+
+describe("reopening closed windows", () => {
+  /** The grid with a thread in every window and the top right one pinned, on its own screen. */
+  function filled() {
+    const { tab, a, b, c, d, newId } = grid();
+    let screen = tab;
+    for (const [id, name] of [
+      [b, "b"],
+      [c, "c"],
+      [d, "d"],
+    ] as const) {
+      screen = dropThread(screen, thread(name), id, "center", newId);
+    }
+    const layout: WorkspaceLayout = {
+      tabs: [togglePanePin(focusPane(screen, b), b)],
+      activeTabId: screen.id,
+    };
+    return { layout, a, b, c, d, newId };
+  }
+  const close = (layout: WorkspaceLayout, paneId: string, newId: () => string) =>
+    updateActiveTab(layout, (tab) => closePane(tab, paneId), newId);
+
+  it("puts windows back in their places, last closed first, with size, color and pin", () => {
+    const { layout, b, d, newId } = filled();
+    const before = paneRects(activeTab(layout).root);
+    const closedB = closedPane(layout, b)!;
+    const withoutB = close(layout, b, newId);
+    const closedD = closedPane(withoutB, d)!;
+    const withoutBoth = close(withoutB, d, newId);
+    const restored = reopenClosed(reopenClosed(withoutBoth, closedD, newId), closedB, newId);
+    const tab = activeTab(restored);
+    expect(paneRects(tab.root)).toEqual(before);
+    expect(listPanes(tab.root)).toEqual(listPanes(activeTab(layout).root));
+    expect(tab.focusedPaneId).toBe(b);
+    expect(isPanePinned(tab, b)).toBe(true);
+  });
+
+  it("joins the active screen when its old screen is gone, or gets its own when that is full", () => {
+    const { layout, b, newId } = filled();
+    const closed = closedPane(layout, b)!;
+    const elsewhere = createTab(newId, thread("x"));
+    const joined = reopenClosed({ tabs: [elsewhere], activeTabId: elsewhere.id }, closed, newId);
+    expect(joined.tabs).toHaveLength(1);
+    expect(paneIds(joined.tabs[0]!)).toEqual([...paneIds(elsewhere), b]);
+
+    const full = createTab(newId, thread("w"));
+    const crowded = ["x", "y", "z"].reduce(
+      (current, name) => openWindow(current, thread(name), newId),
+      { tabs: [full], activeTabId: full.id } as WorkspaceLayout,
+    );
+    const own = reopenClosed(crowded, closed, newId);
+    expect(own.tabs).toHaveLength(2);
+    expect(paneIds(activeTab(own))).toEqual([b]);
+    expect(isPanePinned(activeTab(own), b)).toBe(true);
+  });
+
+  it("focuses a thread that is open again instead of showing it twice", () => {
+    const { layout, b, newId } = filled();
+    const closed = closedPane(layout, b)!;
+    const opened = openWindow(close(layout, b, newId), thread("b"), newId);
+    const elsewhere = updateActiveTab(opened, (tab) => focusPane(tab, paneIds(tab)[0]!), newId);
+    const next = reopenClosed(elsewhere, closed, newId);
+    expect(paneIds(activeTab(next))).toEqual(paneIds(activeTab(opened)));
+    expect(activeTab(next).focusedPaneId).toBe(activeTab(opened).focusedPaneId);
+  });
+
+  it("brings a screen back at its place without the windows that are open elsewhere", () => {
+    const { layout, a, b, c, d, newId } = filled();
+    const other = createTab(newId, thread("x"));
+    const two: WorkspaceLayout = {
+      tabs: [layout.tabs[0]!, other],
+      activeTabId: layout.activeTabId,
+    };
+    const closed = closedScreen(two, layout.activeTabId)!;
+    const reopened = openWindow(closeTab(two, layout.activeTabId, newId), thread("a"), newId);
+    const next = reopenClosed(reopened, closed, newId);
+    expect(next.tabs.map((tab) => tab.id)).toEqual([layout.activeTabId, other.id]);
+    expect(paneIds(next.tabs[0]!)).toEqual([c, b, d]);
+    expect(paneIds(next.tabs[0]!)).not.toContain(a);
+  });
+});
+
+describe("saved workspaces", () => {
+  const none = { workspaces: [], currentId: null };
+
+  it("saves the screens it leaves and brings them back unchanged", () => {
+    const { tab, a, newId } = grid();
+    const shown: WorkspaceLayout = { tabs: [compactScreen(tab)], activeTabId: tab.id };
+    const named = withWorkspace(none, shown, "Doctorate", "empty", newId);
+    expect(named.layout).toBe(shown);
+    const press = withWorkspace(named.saved, shown, "Press", "empty", newId);
+    expect(listPanes(activeTab(press.layout).root).map((pane) => pane.target)).toEqual([null]);
+
+    const edited = openWindow(press.layout, thread("p"), newId);
+    const doctorate = switchedTo(press.saved, edited, named.saved.currentId!, newId)!;
+    expect(doctorate.layout).toEqual(shown);
+    expect(paneIds(doctorate.layout.tabs[0]!)).toEqual([a]);
+    const back = switchedTo(doctorate.saved, doctorate.layout, press.saved.currentId!, newId)!;
+    expect(back.layout).toEqual(edited);
+    expect(switchedTo(back.saved, back.layout, press.saved.currentId!, newId)).toBeNull();
+  });
+
+  it("copies screens under new ids", () => {
+    const { tab, b, newId } = grid();
+    const shown: WorkspaceLayout = { tabs: [togglePanePin(tab, b)], activeTabId: tab.id };
+    const named = withWorkspace(none, shown, "One", "copy", newId);
+    const { layout } = withWorkspace(named.saved, shown, "Two", "copy", newId);
+    const copied = activeTab(layout);
+    const all = new Set([tab.id, ...paneIds(tab), copied.id, ...paneIds(copied)]);
+    expect(all.size).toBe(10);
+    expect(paneRects(copied.root).map(({ paneId: _, ...rect }) => rect)).toEqual(
+      paneRects(tab.root).map(({ paneId: _, ...rect }) => rect),
+    );
+    expect(copied.pinnedPaneIds).toEqual([paneIds(copied)[paneIds(tab).indexOf(b)]]);
+    expect(paneIds(copied)).toContain(copied.focusedPaneId);
+  });
+
+  it("keeps screens whose workspace was deleted when another workspace opens", () => {
+    const newId = ids();
+    const first = openWindow(createLayout(newId), thread("a"), newId);
+    const one = withWorkspace(none, first, "One", "empty", newId);
+    const two = withWorkspace(one.saved, first, "Two", "empty", newId);
+    const shown = openWindow(two.layout, thread("b"), newId);
+    useSavedWorkspaces.setState(two.saved);
+    deleteWorkspace(two.saved.currentId!);
+    const left = useSavedWorkspaces.getState();
+    expect(left.currentId).toBeNull();
+    const { saved } = switchedTo(left, shown, one.saved.currentId!, newId)!;
+    expect(saved.workspaces.map(({ name, layout }) => [name, layout])).toEqual([
+      ["One", first],
+      ["", shown],
+    ]);
   });
 });
