@@ -29,6 +29,7 @@ import {
   listPanes,
   minimizePane,
   moveTab,
+  moveToScreen,
   openWindow,
   reopenClosed,
   resizeFocusedPane,
@@ -43,6 +44,7 @@ import {
   uniqueWindows,
   unshareSplit,
   visibleRoot,
+  withoutEmptied,
   updateActiveTab,
   type ClosedWindow,
   type PaneColor,
@@ -78,6 +80,8 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   resizeFocusedPane: (direction: PaneDirection) => void;
   swapPanes: (paneId: string, otherId: string) => void;
   dropPane: (paneId: string, targetId: string, zone: PaneDropZone) => void;
+  /** Moves a window to a screen, or to a new one after the last, and shows it there. */
+  moveToScreen: (paneId: string, tabId: string | null) => void;
   dropThread: (target: ThreadRouteTarget, targetId: string, zone: PaneDropZone) => void;
   /** An empty, focused pane at a drop, for a new thread to open in. */
   emptyPaneAt: (targetId: string, zone: PaneDropZone) => void;
@@ -195,7 +199,16 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
           updateActiveTab(state, (tab) => swapPanes(tab, paneId, otherId), randomUUID),
         ),
       dropPane: (paneId, targetId, zone) =>
-        set((state) => dropWindow(state, paneId, targetId, zone, randomUUID)),
+        set((state) => {
+          const from = state.tabs.find((tab) =>
+            listPanes(tab.root).some((pane) => pane.id === paneId),
+          );
+          const moved = dropWindow(state, paneId, targetId, zone, randomUUID);
+          // The overview shows every screen, so one emptied there stays as a place to drop.
+          return state.overview || !from ? moved : withoutEmptied(moved, from.id);
+        }),
+      moveToScreen: (paneId, tabId) =>
+        set((state) => moveToScreen(state, paneId, tabId, randomUUID)),
       dropThread: (target, targetId, zone) =>
         set((state) =>
           dropThreadWindow(withSentDraft(state, target), target, targetId, zone, randomUUID),

@@ -2702,7 +2702,7 @@ code {
 }
 
 /* A pane's header drags the pane, not the window; the tab strip stays the window's handle. */
-[data-split-pane][data-workspace-pane] [data-chat-header] {
+[data-workspace-pane] [data-chat-header] {
   -webkit-app-region: no-drag;
 }
 
