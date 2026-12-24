@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { collectLimitAccounts, type LimitAccount } from "@t3tools/shared/usageLimits";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";

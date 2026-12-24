@@ -1,9 +1,11 @@
 import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentPresentation } from "@t3tools/client-runtime/connection";
 import { projectEnvironmentConnectionSummary } from "@t3tools/client-runtime/state/presentation";
-import { type EnvironmentId, type HostResourcesSnapshot, WS_METHODS } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { shallow } from "zustand/shallow";
 
 import { connectionAtomRuntime } from "../connection/runtime";

@@ -11,7 +11,7 @@ import {
   type KeybindingWhenNode,
   PANE_FOCUS_KEYBINDING_COMMANDS,
   type ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/keybindings";
 import {
   findStepFromShortcut,
   formatShortcutLabel,
