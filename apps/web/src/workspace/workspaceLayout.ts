@@ -146,11 +146,12 @@ function joinScreen(
   root: WorkspaceNode,
   pane: WorkspacePane,
   newId: () => string,
+  limit = WINDOWS_PER_SCREEN,
 ): WorkspaceNode | null {
   const panes = listPanes(root);
   const free = panes.find((candidate) => candidate.target === null);
   if (free) return mapNode(root, (node) => (node === free ? pane : node));
-  if (panes.length >= WINDOWS_PER_SCREEN) return null;
+  if (panes.length >= limit) return null;
   const largest = paneRects(root).reduce((best, rect) =>
     rect.width * rect.height > best.width * best.height + EPSILON ? rect : best,
   );
@@ -547,14 +548,51 @@ export function dropThreadWindow(
   if (!shown || !from || from === to) {
     return updateTab(layout, to.id, (tab) => dropThread(tab, target, targetId, zone, newId));
   }
-  const moved = focusWindow(dropWindow(layout, shown.id, targetId, zone, newId), shown.id);
+  return withoutEmptied(
+    focusWindow(dropWindow(layout, shown.id, targetId, zone, newId), shown.id),
+    from.id,
+  );
+}
+
+/** Closes the empty windows of a screen that a window left, and the screen when it has no others. */
+export function withoutEmptied(layout: WorkspaceLayout, tabId: string): WorkspaceLayout {
+  if (layout.activeTabId === tabId) return layout;
   return {
-    ...moved,
-    tabs: moved.tabs.flatMap((tab) => {
-      if (tab.id !== from.id) return [tab];
+    ...layout,
+    tabs: layout.tabs.flatMap((tab) => {
+      if (tab.id !== tabId) return [tab];
       const left = compactScreen(tab);
       return listPanes(left.root).every((pane) => pane.target === null) ? [] : [left];
     }),
+  };
+}
+
+/**
+ * Moves a window to another screen, into an empty window there or half of the largest, or to a new
+ * screen after the last. The screen it leaves empty goes away.
+ */
+export function moveToScreen(
+  layout: WorkspaceLayout,
+  paneId: string,
+  tabId: string | null,
+  newId: () => string,
+): WorkspaceLayout {
+  const from = layout.tabs.find((tab) => findPane(tab.root, paneId) !== null);
+  if (!from) return layout;
+  if (from.id === tabId) return focusWindow(layout, paneId);
+  const pane = findPane(from.root, paneId)!;
+  const left = closePane(from, paneId);
+  if (tabId === null && left === null) return layout;
+  const screen: WorkspaceTab = { id: newId(), root: pane, focusedPaneId: paneId };
+  const to = tabId === null ? screen : layout.tabs.find((tab) => tab.id === tabId);
+  const root = to && (tabId === null ? pane : joinScreen(to.root, pane, newId, MAX_PANES_PER_TAB));
+  if (!to || !root) return layout;
+  const moved = withLayout(inheritPin(to, from, paneId), root, paneId);
+  return {
+    tabs: [...layout.tabs, ...(tabId === null ? [screen] : [])].flatMap((tab) =>
+      tab === from ? (left === null ? [] : [left]) : tab === to ? [moved] : [tab],
+    ),
+    activeTabId: to.id,
   };
 }
 

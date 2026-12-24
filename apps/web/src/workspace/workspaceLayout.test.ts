@@ -27,6 +27,7 @@ import {
   MAX_PANES_PER_TAB,
   minimizedPanes,
   minimizePane,
+  moveToScreen,
   openWindow,
   openWindows,
   paneRects,
@@ -318,6 +319,31 @@ describe("windows", () => {
     expect(paneIds(layout.tabs[0]!)[0]).toBe(b);
     expect(layout.tabs[0]!.focusedPaneId).toBe(b);
     expect(focusWindow(layout, a!).activeTabId).toBe(second.id);
+  });
+});
+
+describe("moving a window to a screen", () => {
+  it("joins a screen or gets a new last one, and drops the screen it leaves empty", () => {
+    const { tab: full, newId } = grid();
+    let split = createTab(newId, thread("x"));
+    const [x] = paneIds(split);
+    split = togglePanePin(dropThread(split, thread("y"), x!, "right", newId), x!);
+    const other = { ...full, id: "full" };
+    const start: WorkspaceLayout = { tabs: [split, other], activeTabId: split.id };
+
+    const joined = moveToScreen(start, x!, other.id, newId);
+    expect(joined.activeTabId).toBe(other.id);
+    expect(activeTab(joined).focusedPaneId).toBe(x);
+    expect(isPanePinned(activeTab(joined), x!)).toBe(true);
+    expect(paneIds(joined.tabs[0]!)).toHaveLength(1);
+
+    const alone = moveToScreen(start, x!, null, newId);
+    expect(alone.tabs).toHaveLength(3);
+    expect(paneIds(activeTab(alone))).toEqual([x]);
+    expect(moveToScreen(alone, x!, null, newId)).toBe(alone);
+    const back = moveToScreen(alone, x!, split.id, newId);
+    expect(back.tabs.map((tab) => tab.id)).toEqual([split.id, other.id]);
+    expect(paneIds(activeTab(back))).toContain(x);
   });
 });
 

@@ -17,6 +17,7 @@ import {
   paneActionsWidth,
   WorkspacePanes,
 } from "../workspace/WorkspacePanes";
+import { windowDragSource, windowDropHandlers } from "../workspace/windowDrag";
 import { WorkspaceViewport } from "../workspace/WorkspaceViewport";
 import { useWorkspaceRouteSync } from "../workspace/useWorkspaceRouteSync";
 import { activeTab, focusedPane, listPanes } from "../workspace/workspaceLayout";
@@ -46,6 +47,9 @@ function ChatRouteLayout() {
           <WorkspaceViewport
             className="flex-1"
             data-workspace-pane={single ? undefined : soloPane.id}
+            {...(single
+              ? {}
+              : { ...windowDropHandlers(soloPane.id), ...windowDragSource(soloPane.id) })}
             style={
               soloActionsWidth
                 ? ({ "--pane-actions-width": soloActionsWidth } as CSSProperties)

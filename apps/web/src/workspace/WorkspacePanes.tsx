@@ -19,7 +19,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type DragEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
@@ -38,7 +37,7 @@ import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { useQuietThreadShell } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { paneDropZone, setPaneDropHint, usePaneDropHint } from "./paneDrop";
+import { usePaneDropHint } from "./paneDrop";
 import {
   listenForScreenDrops,
   screenDragHandlers,
@@ -50,6 +49,13 @@ import { SessionMetaButton } from "../sessionMeta/SessionMetaButton";
 import { EmptyPaneLauncher } from "./EmptyPaneLauncher";
 import { useFocusMode } from "./focusMode";
 import { RightPanelDockContext } from "./rightPanelDock";
+import {
+  startsHeaderDrag,
+  startWindowDrag,
+  useWindowDrag,
+  windowDragSource,
+  windowDropHandlers,
+} from "./windowDrag";
 import { WorkspaceViewport } from "./WorkspaceViewport";
 import {
   activeTab,
@@ -190,17 +196,6 @@ export function PaneDropOverlay({ paneId }: { paneId: string }) {
         )}
       />
     </div>
-  );
-}
-
-/** The whole header drags, title included; a press that never moves stays a click. */
-function startsHeaderDrag(target: EventTarget): boolean {
-  return (
-    target instanceof Element &&
-    target.closest("[data-chat-header]") !== null &&
-    target.closest(
-      "[data-workspace-titlebar-controls], [data-pane-actions], input, textarea, [contenteditable]",
-    ) === null
   );
 }
 
@@ -493,7 +488,6 @@ function PaneContent({
 const SCREEN_GAP_PX = 48;
 const SCREEN_MOTION_MS = 120;
 const OVERVIEW_PADDING_PX = 48;
-const WINDOW_DRAG_TYPE = "application/x-t3-workspace-window";
 
 /** Every screen side by side, shrunk to fit, with the active one where it would be in the row. */
 function overviewPlacement(
@@ -515,40 +509,6 @@ function overviewPlacement(
     Math.max(OVERVIEW_PADDING_PX, (box.width - total * scale) / 2) + scale * activeIndex * step;
   const y = Math.max(2 * OVERVIEW_PADDING_PX, (box.height - box.height * scale) / 2);
   return { scale, transform: `translate(${x}px, ${y}px) scale(${scale})` };
-}
-
-function startWindowDrag(event: DragEvent, paneId: string) {
-  event.dataTransfer.setData(WINDOW_DRAG_TYPE, paneId);
-  event.dataTransfer.effectAllowed = "move";
-}
-
-function windowDropHandlers(paneId: string) {
-  const zone = (event: DragEvent) =>
-    paneDropZone(event.currentTarget, paneId, { x: event.clientX, y: event.clientY });
-  return {
-    onDragOverCapture(event: DragEvent) {
-      if (!event.dataTransfer.types.includes(WINDOW_DRAG_TYPE)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.dataTransfer.dropEffect = "move";
-      setPaneDropHint(zone(event));
-    },
-    onDragLeaveCapture(event: DragEvent) {
-      if (
-        event.dataTransfer.types.includes(WINDOW_DRAG_TYPE) &&
-        !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
-      )
-        setPaneDropHint(null);
-    },
-    onDropCapture(event: DragEvent) {
-      const source = event.dataTransfer.getData(WINDOW_DRAG_TYPE);
-      if (!source) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setPaneDropHint(null);
-      useWorkspaceLayoutStore.getState().dropPane(source, paneId, zone(event).zone);
-    },
-  };
 }
 
 function OverviewTitle({ pane }: { pane: WorkspacePane }) {
@@ -637,7 +597,7 @@ function WorkspaceScreen({
   const container = useRef<HTMLDivElement>(null);
   const focusPane = useWorkspaceLayoutStore((state) => state.focusPane);
   const toggleZoom = useWorkspaceLayoutStore((state) => state.toggleZoom);
-  const [draggingPaneId, setDraggingPaneId] = useState<string | null>(null);
+  const draggingPaneId = useWindowDrag((state) => state.paneId);
   const hintsVisible = usePaneJumpHintsVisible(useAtomValue(primaryServerKeybindingsAtom));
   const closeTab = useWorkspaceLayoutStore((state) => state.closeTab);
   const screenTitle = gt`Screen ${{ number: index + 1 }}`;
@@ -744,35 +704,7 @@ function WorkspaceScreen({
                       // Pointer only: a remounting pane refocuses its own composer, which is not a choice.
                       onPointerDownCapture={interactive ? () => focusPane(pane.id) : undefined}
                       {...(interactive ? windowDropHandlers(pane.id) : {})}
-                      onPointerDown={(event) => {
-                        if (!interactive || !(event.target instanceof Element)) return;
-                        const header = event.target.closest<HTMLElement>("[data-chat-header]");
-                        if (header) header.draggable = startsHeaderDrag(event.target);
-                      }}
-                      onDragStart={(event) => {
-                        if (
-                          !interactive ||
-                          !(event.target instanceof HTMLElement) ||
-                          !event.target.matches("[data-chat-header]")
-                        )
-                          return;
-                        startWindowDrag(event, pane.id);
-                        setDraggingPaneId(pane.id);
-                      }}
-                      onDragEnd={(event) => {
-                        if (draggingPaneId !== pane.id) return;
-                        setDraggingPaneId(null);
-                        setPaneDropHint(null);
-                        if (
-                          event.dataTransfer.dropEffect === "none" &&
-                          (event.clientX < 0 ||
-                            event.clientY < 0 ||
-                            event.clientX >= window.innerWidth ||
-                            event.clientY >= window.innerHeight)
-                        ) {
-                          void popOutPane(pane.id, { x: event.screenX, y: event.screenY });
-                        }
-                      }}
+                      {...(interactive ? windowDragSource(pane.id) : {})}
                       onDoubleClick={(event) => {
                         if (interactive && !singleColumn && startsHeaderZoom(event.target)) {
                           toggleZoom();

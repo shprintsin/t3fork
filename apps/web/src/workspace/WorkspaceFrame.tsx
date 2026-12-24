@@ -6,6 +6,7 @@ import { cn } from "../lib/utils";
 import { FocusModeBar } from "./FocusModeBar";
 import { useFocusMode } from "./focusMode";
 import { useSingleWindow } from "./workspaceLayoutStore";
+import { WindowDragEdges } from "./WindowDragEdges";
 import { WorkspaceStatusBar } from "./WorkspaceStatusBar";
 import { WorkspaceTabStrip } from "./WorkspaceTabStrip";
 
@@ -25,6 +26,7 @@ export function WorkspaceFrame({ children }: { children: ReactNode }) {
         >
           {children}
         </div>
+        {covered ? null : <WindowDragEdges />}
         <ControlBoard />
       </div>
       {single || focus ? null : <WorkspaceStatusBar />}
