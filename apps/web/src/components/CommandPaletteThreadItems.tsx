@@ -46,6 +46,7 @@ import {
   ThreadRowTrailingStatus,
   ThreadSearchPullRequestNumber,
 } from "./ThreadStatusIndicators";
+import { openThreadWindow } from "../workspace/openWindows";
 import { threadOpens } from "~/state/threadOpens";
 
 type PaletteProviderEntry = Pick<
@@ -262,10 +263,10 @@ export function useCommandPaletteThreadItems(input: {
         },
       });
     }
-    await navigate({
-      to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
-    });
+    const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+    await openThreadWindow(threadRef, () =>
+      navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(threadRef) }),
+    );
   });
   const threadItems = useThreadActionItems({ activeThread, runThread });
 

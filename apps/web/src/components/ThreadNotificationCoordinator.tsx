@@ -49,6 +49,7 @@ import {
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
+import { openThreadWindow } from "../workspace/openWindows";
 import { toastManager } from "./ui/toast";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -285,11 +286,12 @@ export function startThreadNotifications(
     const threadRef = { environmentId, threadId: thread.id };
     // A thread watched in its own focused window needs no toast or OS notification.
     if (isThreadPopoutFocused(threadRef)) return;
-    const openThread = () =>
-      void router.navigate({
-        to: "/$environmentId/$threadId",
-        params: resolveThreadOpenRoute(threadRef, thread, false),
-      });
+    const openThread = () => {
+      const params = resolveThreadOpenRoute(threadRef, thread, false);
+      void openThreadWindow(params, () =>
+        router.navigate({ to: "/$environmentId/$threadId", params }),
+      );
+    };
     if (
       inAppNotificationsEnabled &&
       document.visibilityState === "visible" &&

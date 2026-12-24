@@ -19,7 +19,13 @@ import { NotesDrawer } from "../notes/NotesDrawer";
 import { useNotesStore } from "../notes/notesStore";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
 import { moveScreenToOtherMonitor, screenDragHandlers } from "./paneWindowActions";
-import { listPanes, paneColorValue, paneRects, type WorkspaceTab } from "./workspaceLayout";
+import {
+  listPanes,
+  paneColorValue,
+  paneRects,
+  visibleRoot,
+  type WorkspaceTab,
+} from "./workspaceLayout";
 import { SavedWorkspacesMenu } from "./SavedWorkspacesMenu";
 import { useSingleWindow, useWorkspaceLayoutStore } from "./workspaceLayoutStore";
 import { isSecondaryWindow } from "./workspaceWindows";
@@ -27,7 +33,7 @@ import { isSecondaryWindow } from "./workspaceWindows";
 const BAR_BUTTON_CLASS =
   "flex h-6 shrink-0 cursor-pointer items-center gap-1.5 px-1.5 text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent [-webkit-app-region:no-drag]";
 
-/** A screen drawn small: its slots, lit in each window's title color. */
+/** A screen drawn small: the windows on it, minimized ones left out, in their title colors. */
 function ScreenThumbnail({
   tab,
   index,
@@ -40,7 +46,8 @@ function ScreenThumbnail({
   const gt = useGT();
   const closeTab = useWorkspaceLayoutStore((state) => state.closeTab);
   const activateTab = useWorkspaceLayoutStore((state) => state.activateTab);
-  const panes = new Map(listPanes(tab.root).map((pane) => [pane.id, pane]));
+  const root = visibleRoot(tab);
+  const panes = new Map(listPanes(root).map((pane) => [pane.id, pane]));
   const label = gt`Screen ${{ number: index + 1 }}`;
   return (
     <SharedTooltipTrigger
@@ -68,7 +75,7 @@ function ScreenThumbnail({
             if (action === "close") closeTab(tab.id);
           }}
         >
-          {paneRects(tab.root).map((rect) => {
+          {paneRects(root).map((rect) => {
             const pane = panes.get(rect.paneId);
             const color = pane?.target ? paneColorValue(pane.color) : null;
             return (

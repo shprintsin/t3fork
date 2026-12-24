@@ -277,6 +277,7 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { startNewThreadDrag } from "../workspace/newThreadDrag";
+import { openThreadWindow } from "../workspace/openWindows";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
   composerDraftHasUserContent,
@@ -1767,11 +1768,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (isMobile) {
       setOpenMobile(false);
     }
-    return router.navigate({
-      to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams(threadRef),
-      ...(state ? { state } : {}),
-    });
+    const navigate = () =>
+      router.navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(threadRef),
+        ...(state ? { state } : {}),
+      });
+    // Dropped files wait for this window's own navigation.
+    return state ? navigate() : openThreadWindow(threadRef, navigate);
   };
 
   const navigateToDraft = (draftId: DraftId, state?: HistoryState) => {

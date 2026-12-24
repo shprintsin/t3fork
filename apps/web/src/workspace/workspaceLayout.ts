@@ -1,5 +1,6 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
+import type { DraftId } from "../composerDraftStore";
 import type { ThreadRouteTarget } from "../threadRoutes";
 
 /** Every pane renders a live thread, so a tab caps how many it keeps mounted. */
@@ -155,6 +156,63 @@ function joinScreen(
   );
   const side = largest.width * SCREEN_ASPECT >= largest.height ? "right" : "down";
   return placeBeside(root, largest.paneId, pane, side, newId);
+}
+
+/** A thread some window shows, on any screen. */
+export interface OpenWindow {
+  readonly key: string;
+  readonly color?: PaneColor;
+  /** On the active screen, and not minimized or covered by a zoomed window. */
+  readonly visible: boolean;
+}
+
+export function openWindows(layout: WorkspaceLayout): OpenWindow[] {
+  return layout.tabs.flatMap((tab) => {
+    const zoomed = zoomedPane(tab);
+    const shown = new Set(
+      tab.id !== layout.activeTabId
+        ? []
+        : zoomed !== null
+          ? [zoomed]
+          : listPanes(visibleRoot(tab)).map((pane) => pane.id),
+    );
+    return listPanes(tab.root).flatMap((pane) => {
+      const key = targetKey(pane.target);
+      if (key === null) return [];
+      return [{ key, visible: shown.has(pane.id), ...(pane.color ? { color: pane.color } : {}) }];
+    });
+  });
+}
+
+/**
+ * Leaves one window per thread: the one in view, else one that is not minimized. Layouts saved
+ * before a dropped thread moved across screens can show a thread twice.
+ */
+export function uniqueWindows(layout: WorkspaceLayout): WorkspaceLayout {
+  const kept = new Map<string, string>();
+  const byActive = layout.tabs.toSorted(
+    (a, b) => Number(b.id === layout.activeTabId) - Number(a.id === layout.activeTabId),
+  );
+  const keep = (pane: WorkspacePane) => {
+    const key = targetKey(pane.target);
+    if (key !== null && !kept.has(key)) kept.set(key, pane.id);
+  };
+  for (const tab of byActive) listPanes(visibleRoot(tab)).forEach(keep);
+  for (const tab of byActive) minimizedPanes(tab).forEach(keep);
+  const tabs = layout.tabs.flatMap((tab) => {
+    let left: WorkspaceTab | null = tab;
+    for (const pane of listPanes(tab.root)) {
+      const key = targetKey(pane.target);
+      if (left !== null && key !== null && kept.get(key) !== pane.id) {
+        left = closePane(left, pane.id);
+      }
+    }
+    return left === null ? [] : [left];
+  });
+  const activeTabId = tabs.some((tab) => tab.id === layout.activeTabId)
+    ? layout.activeTabId
+    : tabs[0]!.id;
+  return { tabs, activeTabId };
 }
 
 /** Shows the screen holding a pane and focuses the pane there. */
@@ -469,6 +527,58 @@ export function dropThread(
   const added: WorkspacePane = { kind: "pane", id: newId(), target };
   const root = placeBeside(tab.root, targetId, added, zone, newId);
   return root === null ? tab : withLayout(tab, root, added.id);
+}
+
+/**
+ * Drops a thread on a pane of any screen. A window that shows the thread on another screen moves
+ * here, so the thread never has two; a screen it leaves empty goes away.
+ */
+export function dropThreadWindow(
+  layout: WorkspaceLayout,
+  target: ThreadRouteTarget,
+  targetId: string,
+  zone: PaneDropZone,
+  newId: () => string,
+): WorkspaceLayout {
+  const to = layout.tabs.find((tab) => findPane(tab.root, targetId) !== null);
+  if (!to) return layout;
+  const shown = findWindow(layout, targetKey(target)!);
+  const from = shown && layout.tabs.find((tab) => findPane(tab.root, shown.id) !== null);
+  if (!shown || !from || from === to) {
+    return updateTab(layout, to.id, (tab) => dropThread(tab, target, targetId, zone, newId));
+  }
+  const moved = focusWindow(dropWindow(layout, shown.id, targetId, zone, newId), shown.id);
+  return {
+    ...moved,
+    tabs: moved.tabs.flatMap((tab) => {
+      if (tab.id !== from.id) return [tab];
+      const left = compactScreen(tab);
+      return listPanes(left.root).every((pane) => pane.target === null) ? [] : [left];
+    }),
+  };
+}
+
+/** Points the windows that `isDraftOf` picks at the thread their draft became. */
+export function retargetDrafts(
+  layout: WorkspaceLayout,
+  target: ThreadRouteTarget,
+  isDraftOf: (draftId: DraftId, paneId: string) => boolean,
+): WorkspaceLayout {
+  const stale = layout.tabs
+    .flatMap((tab) => listPanes(tab.root))
+    .filter((pane) => pane.target?.kind === "draft" && isDraftOf(pane.target.draftId, pane.id));
+  if (stale.length === 0) return layout;
+  const ids = new Set(stale.map((pane) => pane.id));
+  return {
+    ...layout,
+    tabs: layout.tabs.map((tab) => ({
+      ...tab,
+      root:
+        mapNode(tab.root, (node) =>
+          node.kind === "pane" && ids.has(node.id) ? { ...node, target } : node,
+        ) ?? tab.root,
+    })),
+  };
 }
 
 /**
