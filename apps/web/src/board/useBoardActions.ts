@@ -19,7 +19,7 @@ import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { DEFAULT_INTERACTION_MODE } from "../types";
-import { useWorkspaceLayoutStore } from "../workspace/workspaceLayoutStore";
+import { openThreadWindow } from "../workspace/openWindows";
 import { isBoardWindow, sendThreadToMainWindow } from "../workspace/workspaceWindows";
 import { useBoardStore } from "./boardStore";
 
@@ -57,12 +57,10 @@ export function useBoardActions() {
     open: async (shell: EnvironmentThreadShell) => {
       const threadRef = refOf(shell);
       if (isBoardWindow && (await sendThreadToMainWindow({ kind: "server", threadRef }))) return;
-      useWorkspaceLayoutStore.getState().setOverview(false);
       useBoardStore.getState().setOpen(false);
-      await navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(threadRef),
-      });
+      await openThreadWindow(threadRef, () =>
+        navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(threadRef) }),
+      );
     },
     settle: async (shell: EnvironmentThreadShell) =>
       report(await settleThread(refOf(shell)), gt`Failed to settle thread`),

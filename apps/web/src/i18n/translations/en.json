@@ -12478,6 +12478,8 @@
   "e2baee064e57a11e": "Save workspace",
   "c4fe1ec970cc91e6": ["Workspace: ", ["name"]],
   "327681699b706e04": "Workspaces",
+  "908bfe8531ff6f04": "Shown in a window",
+  "45eb820a24246063": "Open in a hidden window",
   "7c552541e120810e": "Archive all",
   "fd1eff10dc523b1a": "Settle all",
   "eef86042b35e9374": "Select threads",

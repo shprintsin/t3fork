@@ -21,6 +21,8 @@ import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useTerminalLabelsByThreadKey } from "~/state/terminalSessions";
 import { resolveSidebarRowAccessibility, setFileDragActive } from "../Sidebar.logic";
+import { useWindowMark } from "../../workspace/openWindows";
+import { useWindowMarkLabel, WindowMark } from "../../workspace/WindowMark";
 import { usePendingKeyOwners } from "../chat/pendingKeys";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
@@ -188,6 +190,8 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
+  const windowMark = useWindowMark(`draft:${draftId}`);
+  const windowMarkLabel = useWindowMarkLabel(windowMark);
   const handleActivate = () => onNavigate(draftId);
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     // Keys targeting the nested discard button belong to the button:
@@ -226,6 +230,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         data-sidebar-row={`draft:${draftId}`}
         aria-label={accessibility.label}
         aria-current={accessibility.current}
+        aria-description={windowMarkLabel}
         data-testid="sidebar-draft-row"
         className={cn(
           "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -239,6 +244,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         onContextMenu={handleContextMenu}
         onKeyDown={handleKeyDown}
       >
+        <WindowMark mark={windowMark} />
         <div
           className="relative z-10 h-(--sidebar-card-height) px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)"
           style={{ "--sidebar-card-height": props.cardHeight } as CSSProperties}

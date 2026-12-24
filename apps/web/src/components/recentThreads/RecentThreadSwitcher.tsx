@@ -34,6 +34,7 @@ import {
 } from "../../threadRoutes";
 import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "../../uiStateStore";
+import { openThreadWindow } from "../../workspace/openWindows";
 import { activeTab, focusedPane, listPanes } from "../../workspace/workspaceLayout";
 import { useSingleWindow, useWorkspaceLayoutStore } from "../../workspace/workspaceLayoutStore";
 import { useProjectLookups } from "../CommandPaletteLookups";
@@ -123,13 +124,9 @@ function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.At
   const navigateTo = (key: string) => {
     const ref = parseScopedThreadKey(key);
     if (ref === null) return;
-    const layout = useWorkspaceLayoutStore.getState();
-    if (layout.overview) layout.setOverview(false);
-    if (emptyPaneFocused() && isThreadRoutePathname(router.latestLocation.pathname, ref)) {
-      layout.adoptThread({ kind: "server", threadRef: ref });
-      return;
-    }
-    void router.navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
+    void openThreadWindow(ref, () =>
+      router.navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
+    );
   };
 
   const apply = (result: SwitcherResult, now = view?.now ?? "") => {

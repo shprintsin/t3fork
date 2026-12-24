@@ -70,6 +70,7 @@ import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state
 import { environmentShell } from "./state/shell";
 import { useBoardStore } from "./board/boardStore";
 import { startSessionQueue } from "./sessionQueue/sessionQueueRunner";
+import { startOpenWindows } from "./workspace/openWindows";
 import { installWorkspaceCommands } from "./workspace/workspaceCommands";
 import { isTarget, useWorkspaceLayoutStore } from "./workspace/workspaceLayoutStore";
 import { isSecondaryWindow, startWorkspaceWindowHandoff } from "./workspace/workspaceWindows";
@@ -347,6 +348,7 @@ export function startAppServices(): AppRouter {
     useBoardStore.getState().setOpen(false);
     useWorkspaceLayoutStore.getState().adoptThread(target);
   }, isTarget);
+  startOpenWindows();
   registerOpenFavoriteEditorCommand();
   startThreadOverlayRetention(router);
   // Drafts promote as their server threads arrive, wherever the user is.

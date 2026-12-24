@@ -20,6 +20,7 @@ import {
   cycleTab,
   dropPane,
   dropThread,
+  dropThreadWindow,
   focusPane,
   focusWindow,
   listPanes,
@@ -27,6 +28,7 @@ import {
   minimizedPanes,
   minimizePane,
   openWindow,
+  openWindows,
   paneRects,
   reopenClosed,
   resizeFocusedPane,
@@ -38,6 +40,7 @@ import {
   isPanePinned,
   togglePanePin,
   toggleZoom,
+  uniqueWindows,
   unshareSplit,
   updateActiveTab,
   visibleRoot,
@@ -315,6 +318,55 @@ describe("windows", () => {
     expect(paneIds(layout.tabs[0]!)[0]).toBe(b);
     expect(layout.tabs[0]!.focusedPaneId).toBe(b);
     expect(focusWindow(layout, a!).activeTabId).toBe(second.id);
+  });
+});
+
+describe("one window per thread", () => {
+  const threads = (layout: WorkspaceLayout) =>
+    layout.tabs.map((tab) => listPanes(tab.root).map((pane) => pane.target));
+
+  it("moves a dropped thread's window from another screen, and drops a screen left empty", () => {
+    const { tab, a, newId } = grid();
+    for (const zone of ["right", "center"] as const) {
+      const other = createTab(newId, thread("x"));
+      const layout = dropThreadWindow(
+        { tabs: [tab, other], activeTabId: tab.id },
+        thread("x"),
+        a,
+        zone,
+        newId,
+      );
+      expect(threads(layout).flat().filter(Boolean)).toHaveLength(2);
+      expect(activeTab(layout).id).toBe(tab.id);
+      expect(activeTab(layout).focusedPaneId).toBe(other.focusedPaneId);
+      expect(layout.tabs).toHaveLength(zone === "center" ? 2 : 1);
+    }
+  });
+
+  it("keeps the window in view of a thread saved twice", () => {
+    const newId = ids();
+    const twice = createTab(newId, thread("x"));
+    let shown = splitPane(createTab(newId, thread("a")), "id-3", "row", newId);
+    shown = dropThread(shown, thread("x"), shown.focusedPaneId, "center", newId);
+    const tabs = [twice, shown];
+    expect(threads(uniqueWindows({ tabs, activeTabId: shown.id }))).toEqual([
+      [thread("a"), thread("x")],
+    ]);
+    const hidden = minimizePane(shown, shown.focusedPaneId);
+    expect(threads(uniqueWindows({ tabs: [twice, hidden], activeTabId: hidden.id }))).toEqual([
+      [thread("x")],
+      [thread("a")],
+    ]);
+  });
+
+  it("tells windows in view from minimized ones and those of other screens", () => {
+    const newId = ids();
+    let tab = createTab(newId, thread("a"));
+    tab = dropThread(tab, thread("b"), tab.focusedPaneId, "right", newId);
+    tab = minimizePane(tab, tab.focusedPaneId);
+    const other = createTab(newId, thread("c"));
+    const shown = openWindows({ tabs: [tab, other], activeTabId: tab.id });
+    expect(shown.map((window) => window.visible)).toEqual([true, false, false]);
   });
 });
 

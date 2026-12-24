@@ -1,7 +1,10 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { resolveStorage } from "../lib/storage";
+import { useComposerDraftStore } from "../composerDraftStore";
 import { randomUUID } from "../lib/utils";
 import type { ThreadRouteTarget } from "../threadRoutes";
 import { useClosedPanes } from "./closedPanes";
@@ -19,22 +22,25 @@ import {
   closePane as removePane,
   createLayout,
   dropWindow,
-  dropThread,
+  dropThreadWindow,
   emptyPaneAt,
   focusPane,
   focusWindow,
+  listPanes,
   minimizePane,
   moveTab,
   openWindow,
   reopenClosed,
   resizeFocusedPane,
   resizeSplit,
+  retargetDrafts,
   setPaneColor,
   splitPane,
   stepTab,
   swapPanes,
   togglePanePin,
   toggleZoom,
+  uniqueWindows,
   unshareSplit,
   visibleRoot,
   updateActiveTab,
@@ -85,6 +91,8 @@ interface WorkspaceLayoutStoreState extends WorkspaceLayout {
   stepScreen: (step: 1 | -1) => void;
   moveTab: (tabId: string, toIndex: number) => void;
   adoptThread: (target: ThreadRouteTarget) => void;
+  /** Points windows out of focus at the threads their sent drafts became. */
+  followSentDrafts: (threadByDraft: Readonly<Record<string, ScopedThreadRef>>) => void;
   /** Every screen at once, shrunk, to pick a window or move one to another slot. */
   overview: boolean;
   setOverview: (open: boolean) => void;
@@ -97,6 +105,18 @@ export { isTarget } from "./layoutGuards";
 const LAYOUT_STORAGE_KEY = workspaceLayoutStorageKey("t3fork:workspace-layout:v1");
 let startupHydration = true;
 
+/** The layout with a window still on this thread's draft pointed at the thread. */
+function withSentDraft(layout: WorkspaceLayout, target: ThreadRouteTarget | null): WorkspaceLayout {
+  const { tabs, activeTabId } = layout;
+  if (target?.kind !== "server") return { tabs, activeTabId };
+  const drafts = useComposerDraftStore.getState();
+  return retargetDrafts({ tabs, activeTabId }, target, (draftId) => {
+    const thread =
+      drafts.getPromotedDraftRedirect(draftId) ?? drafts.getDraftSession(draftId)?.promotedTo;
+    return thread != null && scopedThreadKey(thread) === scopedThreadKey(target.threadRef);
+  });
+}
+
 export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
   persist(
     (set, get) => ({
@@ -107,7 +127,10 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
           if (state.routeKey === routeKey) return state;
           // A screen window can open on a thread its own stores lack; it never empties a shared pane.
           if (isScreenWindow && target === null) return { routeKey };
-          return { routeKey, ...applyRouteTarget(state, target, randomUUID) };
+          return {
+            routeKey,
+            ...applyRouteTarget(withSentDraft(state, target), target, randomUUID),
+          };
         }),
       splitFocusedPane: (direction) =>
         set((state) =>
@@ -125,7 +148,7 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
         set((state) => updateActiveTab(state, (tab) => removePane(tab, paneId), randomUUID)),
       reopenClosed: (closed) =>
         set((state) => ({ ...reopenClosed(state, closed, randomUUID), overview: false })),
-      loadLayout: ({ tabs, activeTabId }) => set({ tabs, activeTabId, overview: false }),
+      loadLayout: (layout) => set({ ...uniqueWindows(layout), overview: false }),
       focusPane: (paneId) =>
         set((state) => updateActiveTab(state, (tab) => focusPane(tab, paneId), randomUUID)),
       focusAdjacentPane: (direction) =>
@@ -175,11 +198,7 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
         set((state) => dropWindow(state, paneId, targetId, zone, randomUUID)),
       dropThread: (target, targetId, zone) =>
         set((state) =>
-          updateActiveTab(
-            state,
-            (tab) => dropThread(tab, target, targetId, zone, randomUUID),
-            randomUUID,
-          ),
+          dropThreadWindow(withSentDraft(state, target), target, targetId, zone, randomUUID),
         ),
       emptyPaneAt: (targetId, zone) =>
         set((state) =>
@@ -202,7 +221,24 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       activateTab: (tabId) => set((state) => activateTab(state, tabId)),
       stepScreen: (step) => set((state) => stepTab(state, step)),
       moveTab: (tabId, toIndex) => set((state) => moveTab(state, tabId, toIndex)),
-      adoptThread: (target) => set((state) => adoptThread(state, target, randomUUID)),
+      adoptThread: (target) =>
+        set((state) => adoptThread(withSentDraft(state, target), target, randomUUID)),
+      followSentDrafts: (threadByDraft) =>
+        set((state) => {
+          const focused = activeTab(state).focusedPaneId;
+          let layout: WorkspaceLayout = state;
+          for (const pane of state.tabs.flatMap((tab) => listPanes(tab.root))) {
+            if (pane.target?.kind !== "draft" || pane.id === focused) continue;
+            const threadRef = threadByDraft[pane.target.draftId];
+            if (!threadRef) continue;
+            layout = retargetDrafts(
+              layout,
+              { kind: "server", threadRef },
+              (_draftId, paneId) => paneId === pane.id,
+            );
+          }
+          return layout === state ? state : uniqueWindows(layout);
+        }),
       overview: false,
       setOverview: (overview) => set({ overview }),
       pickWindow: (paneId) => set((state) => ({ ...focusWindow(state, paneId), overview: false })),
@@ -214,21 +250,20 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutStoreState>()(
       partialize: ({ tabs, activeTabId }) => ({ tabs, activeTabId }),
       // Screens saved with fixed slots kept empty windows; at startup they drop out so the others take
       // the space. A later reload, from another window's change, keeps that window's empty panes.
-      merge: (persisted, current) =>
-        isLayout(persisted)
+      merge: (persisted, current) => {
+        if (!isLayout(persisted)) return current;
+        // Another window may have closed the screen this one showed.
+        const activeTabId =
+          [persisted.activeTabId, current.activeTabId].find((id) =>
+            persisted.tabs.some((tab) => tab.id === id),
+          ) ?? persisted.tabs[0]!.id;
+        return startupHydration && !isScreenWindow
           ? {
               ...current,
-              tabs:
-                startupHydration && !isScreenWindow
-                  ? persisted.tabs.map((tab) => compactScreen(tab))
-                  : persisted.tabs,
-              // Another window may have closed the screen this one showed.
-              activeTabId:
-                [persisted.activeTabId, current.activeTabId].find((id) =>
-                  persisted.tabs.some((tab) => tab.id === id),
-                ) ?? persisted.tabs[0]!.id,
+              ...uniqueWindows({ tabs: persisted.tabs.map(compactScreen), activeTabId }),
             }
-          : current,
+          : { ...current, tabs: persisted.tabs, activeTabId };
+      },
     },
   ),
 );
