@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import { StickyNoteIcon } from "lucide-react";
 import type { DragEvent, SyntheticEvent } from "react";

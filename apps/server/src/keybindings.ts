@@ -6,10 +6,12 @@ import {
   MAX_KEYBINDINGS_COUNT,
   ResolvedKeybindingRule,
   ResolvedKeybindingsConfig,
+} from "@t3tools/contracts/keybindings";
+import {
   type ServerRemoveKeybindingInput,
   type ServerUpsertKeybindingInput,
   ServerConfigIssue,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import * as Array from "effect/Array";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
@@ -106,80 +108,82 @@ function defaultKeybinding(command: KeybindingRule["command"], key: string): Key
 
 const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly id: string;
-  readonly alongside: KeybindingRule;
-  readonly rule: KeybindingRule;
-  readonly replaceAlongsideWith?: KeybindingRule;
+  readonly match: KeybindingRule;
+  /** Skips commands with any saved rule besides `match`, since the user changed those. */
+  readonly onlyStock?: true;
+  readonly add?: KeybindingRule;
+  readonly replaceWith?: KeybindingRule;
 }> = [
   {
     id: "composer.sendBackground:mod+enter",
-    alongside: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
-    rule: defaultKeybinding("composer.sendBackground", "mod+enter"),
+    match: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
+    add: defaultKeybinding("composer.sendBackground", "mod+enter"),
   },
   {
     id: "thread.steerQueuedMessage:ctrl+enter",
-    alongside: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
-    rule: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
+    match: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
+    add: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
   },
   {
     id: "pane.splitRight:mod+alt+shift+arrowright",
-    alongside: { key: "mod+alt+d", command: "pane.splitRight", when: "!terminalFocus" },
-    rule: { key: "mod+alt+shift+arrowright", command: "pane.splitRight", when: "!terminalFocus" },
+    match: { key: "mod+alt+d", command: "pane.splitRight", when: "!terminalFocus" },
+    add: { key: "mod+alt+shift+arrowright", command: "pane.splitRight", when: "!terminalFocus" },
   },
   {
     id: "pane.splitDown:mod+alt+shift+arrowdown",
-    alongside: { key: "mod+alt+shift+d", command: "pane.splitDown", when: "!terminalFocus" },
-    rule: { key: "mod+alt+shift+arrowdown", command: "pane.splitDown", when: "!terminalFocus" },
+    match: { key: "mod+alt+shift+d", command: "pane.splitDown", when: "!terminalFocus" },
+    add: { key: "mod+alt+shift+arrowdown", command: "pane.splitDown", when: "!terminalFocus" },
   },
   {
     id: "pane.splitRight:alt+shift+=",
-    alongside: {
+    match: {
       key: "mod+alt+shift+arrowright",
       command: "pane.splitRight",
       when: "!terminalFocus",
     },
-    rule: { key: "alt+shift+=", command: "pane.splitRight", when: "!terminalFocus" },
+    add: { key: "alt+shift+=", command: "pane.splitRight", when: "!terminalFocus" },
   },
   {
     id: "pane.splitDown:alt+shift+-",
-    alongside: {
+    match: {
       key: "mod+alt+shift+arrowdown",
       command: "pane.splitDown",
       when: "!terminalFocus",
     },
-    rule: { key: "alt+shift+-", command: "pane.splitDown", when: "!terminalFocus" },
+    add: { key: "alt+shift+-", command: "pane.splitDown", when: "!terminalFocus" },
   },
   {
     id: "pane.close:mod+shift+w",
-    alongside: { key: "mod+alt+w", command: "pane.close", when: "!terminalFocus" },
-    rule: { key: "mod+shift+w", command: "pane.close", when: "!terminalFocus" },
+    match: { key: "mod+alt+w", command: "pane.close", when: "!terminalFocus" },
+    add: { key: "mod+shift+w", command: "pane.close", when: "!terminalFocus" },
   },
   // Saved configs keep the old Cmd+Shift+3/4 defaults, which macOS takes for screenshots; they
   // would also outrank the new Mac rule as the shortcut the Usage page shows.
   {
     id: "usage.period.month:mod+alt+3",
-    alongside: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
-    rule: defaultKeybinding("usage.period.month", "mod+alt+3"),
-    replaceAlongsideWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
+    match: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
+    add: defaultKeybinding("usage.period.month", "mod+alt+3"),
+    replaceWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
   },
   {
     id: "usage.period.quarter:mod+alt+4",
-    alongside: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
-    rule: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
-    replaceAlongsideWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
+    match: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
+    add: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
+    replaceWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
   },
   // Saved configs keep these after the recent-session rules, and the last match wins, so on
   // desktop Ctrl+Tab would go on stepping through screens.
   {
     id: "tab.next:ctrl+pagedown",
-    alongside: { key: "ctrl+tab", command: "tab.next" },
-    rule: { key: "ctrl+pagedown", command: "tab.next" },
-    replaceAlongsideWith: { key: "ctrl+tab", command: "tab.next", when: "!isDesktop" },
+    match: { key: "ctrl+tab", command: "tab.next" },
+    add: { key: "ctrl+pagedown", command: "tab.next" },
+    replaceWith: { key: "ctrl+tab", command: "tab.next", when: "!isDesktop" },
   },
   {
     id: "tab.previous:ctrl+pageup",
-    alongside: { key: "ctrl+shift+tab", command: "tab.previous" },
-    rule: { key: "ctrl+pageup", command: "tab.previous" },
-    replaceAlongsideWith: { key: "ctrl+shift+tab", command: "tab.previous", when: "!isDesktop" },
+    match: { key: "ctrl+shift+tab", command: "tab.previous" },
+    add: { key: "ctrl+pageup", command: "tab.previous" },
+    replaceWith: { key: "ctrl+shift+tab", command: "tab.previous", when: "!isDesktop" },
   },
 ];
 
@@ -531,16 +535,16 @@ const make = Effect.gen(function* () {
     return configState;
   });
 
-  const revalidateAndEmit = upsertSemaphore.withPermits(1)(
-    Effect.gen(function* () {
-      const previousState = yield* Ref.get(lastEmittedStateRef);
-      const configState = yield* reloadConfigState;
-      if (!(previousState && isSameKeybindingsConfigState(previousState, configState))) {
-        yield* emitChange(configState);
-      }
-      return configState;
-    }),
-  );
+  const reloadAndEmitIfChanged = Effect.gen(function* () {
+    const previousState = yield* Ref.get(lastEmittedStateRef);
+    const configState = yield* reloadConfigState;
+    if (!(previousState && isSameKeybindingsConfigState(previousState, configState))) {
+      yield* emitChange(configState);
+    }
+    return configState;
+  });
+
+  const revalidateAndEmit = upsertSemaphore.withPermits(1)(reloadAndEmitIfChanged);
 
   const syncDefaultKeybindingsOnStartup = upsertSemaphore.withPermits(1)(
     Effect.gen(function* () {
@@ -570,7 +574,6 @@ const make = Effect.gen(function* () {
             issues: runtimeConfig.issues,
           },
         );
-        yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
         return;
       }
       const customConfig = runtimeConfig.keybindings;
@@ -600,16 +603,26 @@ const make = Effect.gen(function* () {
         }
         missingDefaults.push(defaultRule);
       }
-      for (const { alongside, rule } of pendingLateDefaults) {
+      const matchedDefaults = pendingLateDefaults.filter(
+        ({ match, onlyStock }) =>
+          customConfig.some((entry) => isSameKeybindingRule(entry, match)) &&
+          !(
+            onlyStock &&
+            customConfig.some(
+              (entry) => entry.command === match.command && !isSameKeybindingRule(entry, match),
+            )
+          ),
+      );
+      for (const { add } of matchedDefaults) {
         if (
-          customConfig.some((entry) => isSameKeybindingRule(entry, alongside)) &&
+          add &&
           !customConfig.some(
             (entry) =>
-              hasSameShortcutContext(entry, rule) ||
-              isSameKeybindingRule(entry, { ...rule, when: "false" }),
+              hasSameShortcutContext(entry, add) ||
+              isSameKeybindingRule(entry, { ...add, when: "false" }),
           )
         ) {
-          missingDefaults.push(rule);
+          missingDefaults.push(add);
         }
       }
       for (const conflict of shortcutConflictWarnings) {
@@ -647,20 +660,21 @@ const make = Effect.gen(function* () {
           commands: skippedDefaults.map((rule) => rule.command),
         });
       }
-      if (defaultsToAppend.length > 0) {
-        const appendedReplacements = pendingLateDefaults.filter(
-          (late) => late.replaceAlongsideWith && defaultsToAppend.includes(late.rule),
-        );
+      const replacements = matchedDefaults.filter(
+        ({ add, replaceWith }) => replaceWith && (!add || defaultsToAppend.includes(add)),
+      );
+      if (defaultsToAppend.length > 0 || replacements.length > 0) {
         // With no issues every entry decoded, so the written-back raw entries line up by index.
         const updatedConfig = customConfig.map(
           (entry, index) =>
-            appendedReplacements.find((late) => isSameKeybindingRule(entry, late.alongside))
-              ?.replaceAlongsideWith ?? runtimeConfig.entries[index],
+            replacements.find((late) => isSameKeybindingRule(entry, late.match))?.replaceWith ??
+            runtimeConfig.entries[index],
         );
         yield* writeConfigAtomically([...defaultsToAppend, ...updatedConfig]);
+        yield* reloadAndEmitIfChanged;
       }
       const settledLateDefaults = pendingLateDefaults.filter(
-        (late) => !skippedDefaults.includes(late.rule),
+        (late) => !late.add || !skippedDefaults.includes(late.add),
       );
       if (settledLateDefaults.length > 0) {
         yield* recordAppliedMigrations([
@@ -668,7 +682,6 @@ const make = Effect.gen(function* () {
           ...settledLateDefaults.map((late) => late.id),
         ]);
       }
-      yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
     }),
   );
 
@@ -795,10 +808,13 @@ const make = Effect.gen(function* () {
 
     const startup = Effect.gen(function* () {
       yield* startWatcher;
-      yield* syncDefaultKeybindingsOnStartup;
-      yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
-      const initialState = yield* loadConfigStateFromCacheOrDisk;
+      const initialState = yield* reloadConfigState;
       yield* Ref.set(lastEmittedStateRef, initialState);
+      // Its synced file writes can take tens of milliseconds; clients get what it adds as a change.
+      yield* syncDefaultKeybindingsOnStartup.pipe(
+        Effect.ignoreCause({ log: true }),
+        Effect.forkIn(watcherScope),
+      );
     });
 
     const startupExit = yield* Effect.exit(startup);

@@ -3,10 +3,10 @@ import type {
   ContextMenuItem,
   ContextMenuSource,
   LocalApi,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { getMessages, msg } from "gt-react";
 
-import { isWebUrl } from "./browser/webUrl";
+import { isWebUrl } from "@t3tools/shared/url";
 import { requestConfirmDialog } from "./confirmDialog";
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
 import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
@@ -63,9 +63,16 @@ export function createLocalApi(): LocalApi {
         items: readonly ContextMenuItem<T>[],
         position?: { x: number; y: number },
         source?: ContextMenuSource,
+        options?: { minWidth: number },
       ): Promise<T | null> => {
         // This build draws its own menus on desktop too, so they match the app instead of the OS.
-        return showContextMenuFallback(items, position, source, await getMessages());
+        return showContextMenuFallback(
+          items,
+          position,
+          source,
+          await getMessages(),
+          options?.minWidth,
+        );
       },
       // Unlike native menus, the DOM menu needs dismissal when underlying state disappears.
       close: async () => {

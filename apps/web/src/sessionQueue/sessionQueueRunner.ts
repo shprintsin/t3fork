@@ -1,4 +1,4 @@
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { RELEASED_COMPLETION_GRACE_MS } from "../components/ThreadNotificationCoordinator.logic";
 import { appAtomRegistry } from "../rpc/atomRegistry";

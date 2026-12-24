@@ -5,11 +5,12 @@ import {
   type EnvironmentConnectionPhase,
 } from "@t3tools/client-runtime/connection";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
-import type { EnvironmentId, HostResourcesSnapshot } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
 import { T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 
-import { percentOf, summarizeHostStorage } from "../components/chat/ThreadDetailsMachineLoad.logic";
+import { percentOf, summarizeHostStorage } from "@t3tools/client-runtime/host-storage";
 import {
   ConnectionStatusDot,
   connectionPhaseDotClassName,
@@ -33,7 +34,8 @@ import {
 } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
 import { useAtomCommand } from "../state/use-atom-command";
-import { formatDayAwareTimestamp, formatElapsedDurationLabel } from "../timestampFormat";
+import { formatElapsedDurationLabel } from "@t3tools/client-runtime/relative-time";
+import { formatDayAwareTimestamp } from "../timestampFormat";
 import { connectionSinceAtom, hostLoadAtom, unhealthyEnvironments } from "./remoteHealthState";
 
 function usePhaseLabel(phase: EnvironmentConnectionPhase): string {
@@ -166,6 +168,7 @@ function MachineDetails({ environment }: { readonly environment: EnvironmentPres
           hostLabel={environment.label}
           diagnosis={diagnosis}
           onRetry={() => void retryNow(environmentId)}
+          reloadsToRetry={environment.connection.signInMissing === true}
           onAddRoute={null}
         />
       ) : (

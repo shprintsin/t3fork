@@ -8,8 +8,8 @@ import type {
 import { canSnooze, threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural, T, useGT, useMessages } from "gt-react";
 import {
   AlarmClockIcon,

@@ -4,9 +4,9 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  type ScopedThreadRef,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

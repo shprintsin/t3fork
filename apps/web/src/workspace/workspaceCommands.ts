@@ -1,5 +1,5 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { PANE_FOCUS_KEYBINDING_COMMANDS } from "@t3tools/contracts";
+import { PANE_FOCUS_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
 
 import { useBoardStore } from "../board/boardStore";
 import { isCommandPaletteOpen } from "../commandPaletteBus";

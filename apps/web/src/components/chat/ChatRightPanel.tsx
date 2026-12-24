@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
 import { useThreadPreviewState } from "../../previewStateStore";
@@ -7,7 +7,13 @@ import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
 
 type ChatRightPanelProps = Omit<
   RightPanelTabsProps,
-  "mode" | "inlineSize" | "maximized" | "previewSessions" | "desktopByTabId" | "previewRuntimeTabId"
+  | "mode"
+  | "inlineSize"
+  | "maximized"
+  | "previewSessions"
+  | "desktopByTabId"
+  | "previewRuntimeTabId"
+  | "widthStorageKey"
 > & {
   readonly threadRef: ScopedThreadRef;
   readonly sheet: boolean;
@@ -15,7 +21,7 @@ type ChatRightPanelProps = Omit<
   /** Lies over the windows of a split tab, below the title bar, with its own controls. */
   readonly docked: boolean;
   readonly workspaceLayoutElement: HTMLElement | null;
-  readonly widthStorageKey: string;
+  readonly widthStorageKey: string | undefined;
   readonly sheetAnimationDurationMs: number;
   readonly onCloseSheet: () => void;
 };
